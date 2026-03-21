@@ -1,0 +1,419 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CreditCard, Landmark, Pencil, ReceiptText, Wallet } from 'lucide-react';
+import Input from '../../components/common/Input';
+import { Select, Textarea } from '../../components/common/Input';
+import Button from '../../components/common/Button';
+import { Badge } from '../../components/common/Badge';
+import { toast } from '../../hooks/use-toast';
+import { feeService, settingsService, studentService } from '../../services';
+
+function formatCurrency(value) {
+  return `$${Number(value || 0).toLocaleString()}`;
+}
+
+export default function Finances() {
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [settingsData, setSettingsData] = useState({ sessions: [], classes: [], school: null });
+  const [students, setStudents] = useState([]);
+  const [fees, setFees] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [outstanding, setOutstanding] = useState([]);
+  const [filters, setFilters] = useState({ session: '', term: '' });
+  const [feeForm, setFeeForm] = useState({ session: '', term: 'First Term', class: '', amount: '', description: 'School Fees' });
+  const [paymentForm, setPaymentForm] = useState({ student: '', session: '', term: 'First Term', amount: '', paymentMethod: 'Cash', notes: '' });
+  const [savingFee, setSavingFee] = useState(false);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [editingFeeId, setEditingFeeId] = useState('');
+
+  const loadPage = async (activeFilters = filters) => {
+    const feeParams = {};
+    if (activeFilters.session) feeParams.session = activeFilters.session;
+    if (activeFilters.term) feeParams.term = activeFilters.term;
+
+    const [settingsRes, studentsRes, feesRes, paymentsRes, outstandingRes] = await Promise.all([
+      settingsService.getSettings(),
+      studentService.getAll({ limit: 200 }),
+      feeService.getFees(feeParams),
+      feeService.getPayments({ ...feeParams, limit: 50 }),
+      feeService.getOutstanding(feeParams),
+    ]);
+
+    const settingsPayload = settingsRes.data || { sessions: [], classes: [], school: null };
+    setSettingsData(settingsPayload);
+    setStudents(studentsRes.data || []);
+    setFees(feesRes.data || []);
+    setPayments(paymentsRes.data || []);
+    setOutstanding(outstandingRes.data || []);
+
+    const defaultSessionId = settingsPayload.school?.currentSession?._id || settingsPayload.school?.currentSession || settingsPayload.sessions?.[0]?._id || '';
+    const defaultTerm = settingsPayload.school?.currentTerm || 'First Term';
+    const defaultClassId = settingsPayload.classes?.[0]?._id || '';
+    const defaultStudentId = (studentsRes.data || [])[0]?._id || '';
+
+    setFilters((current) => ({
+      session: current.session || defaultSessionId,
+      term: current.term || defaultTerm,
+    }));
+    setFeeForm((current) => ({
+      ...current,
+      session: current.session || defaultSessionId,
+      term: current.term || defaultTerm,
+      class: current.class || defaultClassId,
+    }));
+    setPaymentForm((current) => ({
+      ...current,
+      student: current.student || defaultStudentId,
+      session: current.session || defaultSessionId,
+      term: current.term || defaultTerm,
+    }));
+  };
+
+  useEffect(() => {
+    const bootstrap = async () => {
+      try {
+        await loadPage({ session: '', term: '' });
+      } catch (err) {
+        toast({
+          variant: 'destructive',
+          title: 'Unable to load finances',
+          description: err.response?.data?.error || 'Financial records could not be loaded.',
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    bootstrap();
+  }, []);
+
+  const refreshWithFilters = async () => {
+    try {
+      setRefreshing(true);
+      await loadPage(filters);
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Refresh failed',
+        description: err.response?.data?.error || 'Financial records could not be refreshed.',
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const totalConfiguredFees = fees.reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
+  const totalCollected = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const totalOutstanding = outstanding.reduce((sum, row) => sum + Number(row.outstanding || 0), 0);
+  const outstandingStudents = useMemo(() => new Set(outstanding.map((row) => row.student?._id)).size, [outstanding]);
+
+  const handleCreateFee = async (event) => {
+    event.preventDefault();
+    try {
+      setSavingFee(true);
+      const payload = {
+        ...feeForm,
+        amount: Number(feeForm.amount),
+      };
+
+      if (editingFeeId) {
+        await feeService.updateFee(editingFeeId, payload);
+      } else {
+        await feeService.createFee(payload);
+      }
+      toast({
+        variant: 'success',
+        title: editingFeeId ? 'Fee updated' : 'Fee structure created',
+        description: editingFeeId ? 'The fee structure has been updated successfully.' : 'The selected class fee has been added successfully.',
+      });
+      setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees' }));
+      setEditingFeeId('');
+      await refreshWithFilters();
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not create fee',
+        description: err.response?.data?.error || 'The fee structure could not be saved.',
+      });
+    } finally {
+      setSavingFee(false);
+    }
+  };
+
+  const startEditFee = (fee) => {
+    setEditingFeeId(fee._id);
+    setFeeForm({
+      session: fee.session?._id || '',
+      term: fee.term || 'First Term',
+      class: fee.class?._id || '',
+      amount: String(fee.amount || ''),
+      description: fee.description || 'School Fees',
+    });
+  };
+
+  const printReceipt = (payment) => {
+    const receiptWindow = window.open('', '_blank', 'width=720,height=840');
+    if (!receiptWindow) return;
+
+    receiptWindow.document.write(`
+      <html>
+        <head><title>Receipt ${payment.receiptNumber}</title></head>
+        <body style="font-family: Arial, sans-serif; padding: 32px;">
+          <h1 style="margin-bottom: 4px;">School OS Receipt</h1>
+          <p style="margin-top: 0; color: #64748b;">Receipt Number: ${payment.receiptNumber}</p>
+          <hr style="margin: 24px 0;" />
+          <p><strong>Student:</strong> ${payment.student?.firstName || ''} ${payment.student?.lastName || ''}</p>
+          <p><strong>Student ID:</strong> ${payment.student?.studentId || 'Not available'}</p>
+          <p><strong>Session:</strong> ${payment.session?.name || 'Not available'}</p>
+          <p><strong>Term:</strong> ${payment.term}</p>
+          <p><strong>Amount:</strong> ${formatCurrency(payment.amount)}</p>
+          <p><strong>Method:</strong> ${payment.paymentMethod}</p>
+          <p><strong>Notes:</strong> ${payment.notes || 'No additional notes'}</p>
+        </body>
+      </html>
+    `);
+    receiptWindow.document.close();
+    receiptWindow.focus();
+    receiptWindow.print();
+  };
+
+  const handleRecordPayment = async (event) => {
+    event.preventDefault();
+    try {
+      setSavingPayment(true);
+      await feeService.recordPayment({
+        ...paymentForm,
+        amount: Number(paymentForm.amount),
+      });
+      toast({
+        variant: 'success',
+        title: 'Payment recorded',
+        description: 'The payment has been added to the student account.',
+      });
+      setPaymentForm((current) => ({ ...current, amount: '', notes: '' }));
+      await refreshWithFilters();
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not record payment',
+        description: err.response?.data?.error || 'The payment could not be saved.',
+      });
+    } finally {
+      setSavingPayment(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="p-8 text-center text-slate-500">Loading financial records...</div>;
+  }
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-heading font-extrabold text-slate-800">
+            Finances <Wallet className="text-emerald-500" size={24} />
+          </h1>
+          <p className="mt-1 text-sm font-medium text-slate-500">Manage fee structures, record payments, and follow outstanding balances.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Select value={filters.session} onChange={(event) => setFilters((current) => ({ ...current, session: event.target.value }))} className="mb-0 min-w-[180px]">
+            <option value="">All Sessions</option>
+            {settingsData.sessions.map((session) => (
+              <option key={session._id} value={session._id}>{session.name}</option>
+            ))}
+          </Select>
+          <Select value={filters.term} onChange={(event) => setFilters((current) => ({ ...current, term: event.target.value }))} className="mb-0 min-w-[160px]">
+            <option value="">All Terms</option>
+            <option value="First Term">First Term</option>
+            <option value="Second Term">Second Term</option>
+            <option value="Third Term">Third Term</option>
+          </Select>
+          <Button variant="outline" loading={refreshing} onClick={refreshWithFilters}>Apply</Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="stat-card"><div className="rounded-xl bg-blue-100 p-3 text-blue-600"><Landmark size={20} /></div><div><p className="text-xs font-medium text-slate-500">Configured Fees</p><p className="text-2xl font-bold text-slate-900">{formatCurrency(totalConfiguredFees)}</p></div></div>
+        <div className="stat-card"><div className="rounded-xl bg-emerald-100 p-3 text-emerald-600"><CreditCard size={20} /></div><div><p className="text-xs font-medium text-slate-500">Collected Payments</p><p className="text-2xl font-bold text-slate-900">{formatCurrency(totalCollected)}</p></div></div>
+        <div className="stat-card"><div className="rounded-xl bg-amber-100 p-3 text-amber-600"><Wallet size={20} /></div><div><p className="text-xs font-medium text-slate-500">Outstanding</p><p className="text-2xl font-bold text-slate-900">{formatCurrency(totalOutstanding)}</p></div></div>
+        <div className="stat-card"><div className="rounded-xl bg-violet-100 p-3 text-violet-600"><ReceiptText size={20} /></div><div><p className="text-xs font-medium text-slate-500">Students Owing</p><p className="text-2xl font-bold text-slate-900">{outstandingStudents}</p></div></div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <form onSubmit={handleCreateFee} className="card p-6">
+          <h2 className="text-lg font-heading font-extrabold text-slate-900">{editingFeeId ? 'Edit Fee Structure' : 'Create Fee Structure'}</h2>
+          <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
+            <Select label="Session" value={feeForm.session} onChange={(event) => setFeeForm((current) => ({ ...current, session: event.target.value }))}>
+              {settingsData.sessions.map((session) => (
+                <option key={session._id} value={session._id}>{session.name}</option>
+              ))}
+            </Select>
+            <Select label="Term" value={feeForm.term} onChange={(event) => setFeeForm((current) => ({ ...current, term: event.target.value }))}>
+              <option value="First Term">First Term</option>
+              <option value="Second Term">Second Term</option>
+              <option value="Third Term">Third Term</option>
+            </Select>
+            <Select label="Class" value={feeForm.class} onChange={(event) => setFeeForm((current) => ({ ...current, class: event.target.value }))}>
+              {settingsData.classes.map((item) => (
+                <option key={item._id} value={item._id}>{item.name}</option>
+              ))}
+            </Select>
+            <Input label="Amount" type="number" value={feeForm.amount} onChange={(event) => setFeeForm((current) => ({ ...current, amount: event.target.value }))} />
+            <Input label="Description" className="md:col-span-2" value={feeForm.description} onChange={(event) => setFeeForm((current) => ({ ...current, description: event.target.value }))} />
+          </div>
+          <div className="mt-2 flex justify-end">
+            <div className="flex gap-3">
+              {editingFeeId ? <Button type="button" variant="outline" onClick={() => { setEditingFeeId(''); setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees' })); }}>Cancel Edit</Button> : null}
+              <Button type="submit" loading={savingFee}>{editingFeeId ? 'Update Fee' : 'Save Fee'}</Button>
+            </div>
+          </div>
+        </form>
+
+        <form onSubmit={handleRecordPayment} className="card p-6">
+          <h2 className="text-lg font-heading font-extrabold text-slate-900">Record Payment</h2>
+          <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
+            <Select label="Student" value={paymentForm.student} onChange={(event) => setPaymentForm((current) => ({ ...current, student: event.target.value }))}>
+              {students.map((student) => (
+                <option key={student._id} value={student._id}>{student.firstName} {student.lastName}</option>
+              ))}
+            </Select>
+            <Select label="Session" value={paymentForm.session} onChange={(event) => setPaymentForm((current) => ({ ...current, session: event.target.value }))}>
+              {settingsData.sessions.map((session) => (
+                <option key={session._id} value={session._id}>{session.name}</option>
+              ))}
+            </Select>
+            <Select label="Term" value={paymentForm.term} onChange={(event) => setPaymentForm((current) => ({ ...current, term: event.target.value }))}>
+              <option value="First Term">First Term</option>
+              <option value="Second Term">Second Term</option>
+              <option value="Third Term">Third Term</option>
+            </Select>
+            <Select label="Payment Method" value={paymentForm.paymentMethod} onChange={(event) => setPaymentForm((current) => ({ ...current, paymentMethod: event.target.value }))}>
+              <option value="Cash">Cash</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="POS">POS</option>
+              <option value="Cheque">Cheque</option>
+            </Select>
+            <Input label="Amount" type="number" value={paymentForm.amount} onChange={(event) => setPaymentForm((current) => ({ ...current, amount: event.target.value }))} />
+            <Textarea label="Notes" className="md:col-span-2" value={paymentForm.notes} onChange={(event) => setPaymentForm((current) => ({ ...current, notes: event.target.value }))} />
+          </div>
+          <div className="mt-2 flex justify-end">
+            <Button type="submit" loading={savingPayment}>Record Payment</Button>
+          </div>
+        </form>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <section className="card overflow-hidden">
+          <div className="border-b border-slate-100 p-5">
+            <h2 className="text-lg font-heading font-extrabold text-slate-900">Fee Structure</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-6 py-4">Class</th>
+                  <th className="px-6 py-4">Session</th>
+                  <th className="px-6 py-4">Term</th>
+                  <th className="px-6 py-4">Amount</th>
+                  <th className="px-6 py-4">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {fees.length > 0 ? fees.map((fee) => (
+                  <tr key={fee._id}>
+                    <td className="px-6 py-4 font-semibold text-slate-900">{fee.class?.name || 'Class'}</td>
+                    <td className="px-6 py-4 text-slate-600">{fee.session?.name || 'Session'}</td>
+                    <td className="px-6 py-4"><Badge variant="primary">{fee.term}</Badge></td>
+                    <td className="px-6 py-4 font-semibold text-slate-900">{formatCurrency(fee.amount)}</td>
+                    <td className="px-6 py-4">
+                      <button onClick={() => startEditFee(fee)} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700">
+                        <Pencil size={14} /> Edit
+                      </button>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr><td colSpan="5" className="px-6 py-10 text-center text-slate-500">No fee structures match the selected filters.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="card overflow-hidden">
+          <div className="border-b border-slate-100 p-5">
+            <h2 className="text-lg font-heading font-extrabold text-slate-900">Outstanding Balances</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-6 py-4">Student</th>
+                  <th className="px-6 py-4">Class</th>
+                  <th className="px-6 py-4">Paid</th>
+                  <th className="px-6 py-4">Outstanding</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {outstanding.length > 0 ? outstanding.slice(0, 12).map((row, index) => (
+                  <tr key={`${row.student?._id || index}-${row.class}`}>
+                    <td className="px-6 py-4">
+                      <p className="font-semibold text-slate-900">{row.student?.firstName} {row.student?.lastName}</p>
+                      <p className="text-xs text-slate-500">{row.student?.studentId}</p>
+                    </td>
+                    <td className="px-6 py-4 text-slate-600">{row.class}</td>
+                    <td className="px-6 py-4 text-slate-600">{formatCurrency(row.totalPaid)}</td>
+                    <td className="px-6 py-4 font-semibold text-amber-700">{formatCurrency(row.outstanding)}</td>
+                  </tr>
+                )) : (
+                  <tr><td colSpan="4" className="px-6 py-10 text-center text-slate-500">No outstanding balances found for the selected filters.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section className="card overflow-hidden">
+        <div className="border-b border-slate-100 p-5">
+          <h2 className="text-lg font-heading font-extrabold text-slate-900">Recent Payments</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-6 py-4">Student</th>
+                <th className="px-6 py-4">Session</th>
+                <th className="px-6 py-4">Method</th>
+                <th className="px-6 py-4">Receipt</th>
+                  <th className="px-6 py-4">Amount</th>
+                  <th className="px-6 py-4">Receipt</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+              {payments.length > 0 ? payments.slice(0, 12).map((payment) => (
+                <tr key={payment._id}>
+                  <td className="px-6 py-4">
+                    <p className="font-semibold text-slate-900">{payment.student?.firstName} {payment.student?.lastName}</p>
+                    <p className="text-xs text-slate-500">{payment.student?.studentId}</p>
+                  </td>
+                  <td className="px-6 py-4 text-slate-600">{payment.session?.name || payment.term}</td>
+                  <td className="px-6 py-4"><Badge variant="gray">{payment.paymentMethod}</Badge></td>
+                  <td className="px-6 py-4 text-slate-600">{payment.receiptNumber}</td>
+                  <td className="px-6 py-4 font-semibold text-slate-900">{formatCurrency(payment.amount)}</td>
+                  <td className="px-6 py-4">
+                    <button onClick={() => printReceipt(payment)} className="text-blue-600 hover:text-blue-700">
+                      Print
+                    </button>
+                  </td>
+                </tr>
+              )) : (
+                <tr><td colSpan="6" className="px-6 py-10 text-center text-slate-500">No payments have been recorded yet.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

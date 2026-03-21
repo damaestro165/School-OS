@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: school-os-backend
+    env: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    autoDeploy: true
+    plan: free
+
+  - type: static
+    name: school-os-admin
+    rootDir: admin-app
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://school-os-backend.onrender.com/api
