@@ -8,7 +8,7 @@ This project has two deployable parts:
 ## Recommended stack
 
 - Database: Supabase Postgres
-- File uploads: Cloudinary
+- File uploads: Supabase Storage
 - Backend: Render or Railway
 - Frontend: Render Static Site, Vercel, or Netlify
 
@@ -31,7 +31,7 @@ Root directory:
 Install/build command:
 
 ```bash
-npm install
+npm install && npm run build
 ```
 
 Start command:
@@ -40,11 +40,25 @@ Start command:
 npm start
 ```
 
-After the backend is live, run the Prisma migration against the production database:
+Required backend env:
 
 ```bash
-npm run prisma:migrate:deploy
+DATABASE_URL=postgresql://...
+DIRECT_URL=postgresql://...
+JWT_SECRET=your-secret
+JWT_EXPIRE=7d
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+CLIENT_URL=https://your-frontend-domain.com
+NODE_ENV=production
 ```
+
+Notes:
+
+- `npm run build` now runs `prisma generate` for Render compatibility.
+- `DIRECT_URL` is required for Prisma config/build-time operations.
+- `DATABASE_URL` is required by the runtime Prisma client.
+- Do not add `npm run prisma:migrate:deploy` to the Render build command yet for this repo.
 
 ## 3. Deploy the frontend
 
@@ -76,7 +90,13 @@ A starter Render config is included at:
 
 - `render.yaml`
 
-Before using it, replace the default backend URL inside `render.yaml` with your actual backend URL.
+If you created the backend manually in the Render dashboard, mirror these values:
+
+- Root Directory: `backend`
+- Build Command: `npm install && npm run build`
+- Start Command: `npm start`
+
+If you redeploy from `render.yaml`, these settings are already captured in the repo.
 
 ## 5. DNS and multi-school domains
 
@@ -94,10 +114,9 @@ CUSTOM_DOMAIN_A_RECORDS=123.45.67.89
 ## 6. Production checklist
 
 - Create Supabase project
-- Create Cloudinary account
+- Create Supabase Storage buckets
 - Deploy backend
 - Set backend env vars
-- Run `npm run prisma:migrate:deploy`
 - Deploy frontend
 - Set `VITE_API_URL`
 - Test login, setup, students, staff, finances, academics, reports
