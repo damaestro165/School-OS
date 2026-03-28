@@ -6,7 +6,7 @@ import Button from '../../components/common/Button';
 import { setupService } from '../../services';
 import useAuthStore from '../../store/authStore';
 import { toast } from '../../hooks/use-toast';
-import { isValidEmail, isValidPhone, validatePasswordStrength } from '../../utils/validation';
+import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErrors, validatePasswordStrength } from '../../utils/validation';
 
 const steps = [
   { number: 1, title: 'Your Information', desc: 'Tell us about yourself' },
@@ -86,6 +86,7 @@ export default function SetupWizard() {
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: null }));
     }
+    if (error) setError(null);
   };
 
   const handleNextStep1 = async () => {
@@ -140,7 +141,11 @@ export default function SetupWizard() {
       });
       setStep(2);
     } catch (err) {
-      const message = err.response?.data?.error || err.message || 'Registration failed';
+      const message = extractApiErrorMessage(err, 'Registration failed');
+      const apiErrors = mapApiValidationErrors(err.response?.data);
+      if (Object.keys(apiErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...apiErrors }));
+      }
       setError(message);
       toast({
         variant: 'destructive',
@@ -156,6 +161,21 @@ export default function SetupWizard() {
     try {
       setLoading(true);
       setError(null);
+      setErrors({});
+
+      if (logoFile) {
+        if (!logoFile.type.startsWith('image/')) {
+          setErrors({ logo: 'Please choose an image file for the school logo' });
+          setError('Please correct the highlighted branding field below.');
+          return;
+        }
+
+        if (logoFile.size > 2 * 1024 * 1024) {
+          setErrors({ logo: 'School logo must be 2MB or smaller' });
+          setError('Please correct the highlighted branding field below.');
+          return;
+        }
+      }
 
       const formData = new FormData();
       formData.append('primaryColor', primaryColor);
@@ -171,7 +191,11 @@ export default function SetupWizard() {
       });
       setStep(3);
     } catch (err) {
-      const message = err.response?.data?.error || err.message || 'Branding update failed';
+      const message = extractApiErrorMessage(err, 'Branding update failed');
+      const apiErrors = mapApiValidationErrors(err.response?.data);
+      if (Object.keys(apiErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...apiErrors }));
+      }
       setError(message);
       toast({
         variant: 'destructive',
@@ -209,7 +233,11 @@ export default function SetupWizard() {
       });
       navigate('/dashboard');
     } catch (err) {
-      const message = err.response?.data?.error || err.message || 'Academic setup failed';
+      const message = extractApiErrorMessage(err, 'Academic setup failed');
+      const apiErrors = mapApiValidationErrors(err.response?.data);
+      if (Object.keys(apiErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...apiErrors }));
+      }
       setError(message);
       toast({
         variant: 'destructive',
@@ -325,6 +353,7 @@ export default function SetupWizard() {
                     <p className="text-sm text-slate-500">{logoFile ? logoFile.name : 'Click to upload or drag and drop'}</p>
                     <p className="mt-0.5 text-xs text-slate-400">PNG, JPG up to 2MB</p>
                   </label>
+                  {errors.logo ? <p className="mt-2 text-xs font-medium text-danger-600">{errors.logo}</p> : null}
                 </div>
 
                 <div className="space-y-4">

@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { protect, authorize } = require('../middleware/auth');
+const { validate } = require('../middleware/validation');
+const { announcementValidators } = require('../validators');
 const {
   getAnnouncements,
   createAnnouncement,
@@ -10,8 +12,8 @@ const {
 router
   .route('/')
   .get(protect, authorize('admin', 'teacher', 'student'), getAnnouncements)
-  .post(protect, authorize('admin'), createAnnouncement);
+  .post(protect, authorize('admin'), ...validate(announcementValidators.create), createAnnouncement);
 
-router.delete('/:id', protect, authorize('admin'), deleteAnnouncement);
+router.delete('/:id', protect, authorize('admin'), ...validate(announcementValidators.idParam), deleteAnnouncement);
 
 module.exports = router;

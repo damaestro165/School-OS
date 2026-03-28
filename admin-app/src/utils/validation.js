@@ -19,3 +19,24 @@ export const validateRequired = (value) => {
   if (!value || String(value).trim() === '') return 'This field is required';
   return null;
 };
+
+export const mapApiValidationErrors = (payload) => {
+  const details = payload?.details;
+  if (!Array.isArray(details)) return {};
+
+  return details.reduce((acc, item) => {
+    if (item?.field && item?.message && !acc[item.field]) {
+      acc[item.field] = item.message;
+    }
+    return acc;
+  }, {});
+};
+
+export const extractApiErrorMessage = (error, fallback = 'Something went wrong.') => {
+  return (
+    error?.response?.data?.error ||
+    error?.response?.data?.message ||
+    error?.message ||
+    fallback
+  );
+};

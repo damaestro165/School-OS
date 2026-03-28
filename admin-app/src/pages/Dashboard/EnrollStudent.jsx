@@ -6,7 +6,7 @@ import { Select } from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import { toast } from '../../hooks/use-toast';
 import { settingsService, studentService } from '../../services';
-import { isValidEmail, isValidPhone } from '../../utils/validation';
+import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErrors } from '../../utils/validation';
 
 const initialForm = {
   firstName: '',
@@ -29,6 +29,7 @@ export default function EnrollStudent() {
   const [classes, setClasses] = useState([]);
   const [formData, setFormData] = useState(initialForm);
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
     const loadOptions = async () => {
@@ -57,10 +58,12 @@ export default function EnrollStudent() {
   const handleChange = (key, value) => {
     setFormData((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: null }));
+    if (submitError) setSubmitError('');
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    setSubmitError('');
 
     const nextErrors = {};
     if (!formData.firstName.trim()) nextErrors.firstName = 'First name is required';
@@ -95,10 +98,16 @@ export default function EnrollStudent() {
       });
       navigate(`/dashboard/students/${res.data?._id || ''}`);
     } catch (err) {
+      const apiErrors = mapApiValidationErrors(err.response?.data);
+      if (Object.keys(apiErrors).length > 0) {
+        setErrors((current) => ({ ...current, ...apiErrors }));
+      }
+      const message = extractApiErrorMessage(err, 'The student could not be enrolled.');
+      setSubmitError(message);
       toast({
         variant: 'destructive',
         title: 'Enrollment failed',
-        description: err.response?.data?.error || 'The student could not be enrolled.',
+        description: message,
       });
     } finally {
       setSubmitting(false);
@@ -123,6 +132,11 @@ export default function EnrollStudent() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {submitError ? (
+          <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-medium text-danger-700">
+            {submitError}
+          </div>
+        ) : null}
         <section className="card p-6">
           <h2 className="mb-4 flex items-center gap-2 text-base font-heading font-bold text-slate-800">
             <User size={18} className="text-info-500" /> Student Information
@@ -169,7 +183,7 @@ export default function EnrollStudent() {
         </section>
 
         <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" onClick={() => navigate('/dashboard/students')}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={() => navigate('/dashboard/students')}>Cancel</Button>
           <Button variant="primary" type="submit" loading={submitting}>Enroll Student</Button>
         </div>
       </form>

@@ -75,6 +75,11 @@ export default function TeacherFormModal({
 
         <div className="relative z-0 flex-1 overflow-y-auto bg-white p-6">
           <form id="teacher-profile-form" onSubmit={onSubmit} className="space-y-6">
+            {errors.submit ? (
+              <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                {errors.submit}
+              </div>
+            ) : null}
             {activeTab === 'overview' ? (
               <div className="space-y-6">
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

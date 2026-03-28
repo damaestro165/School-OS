@@ -1,18 +1,20 @@
 const express = require('express');
 const router = express.Router();
-const { protect, authorize } = require('../middleware/auth');
+const { protect, authorize, authorizeStudentRecordAccess } = require('../middleware/auth');
+const { validate } = require('../middleware/validation');
+const { feeValidators } = require('../validators');
 const {
   getFees, createFee, updateFee,
   recordPayment, getStudentPayments, getOutstandingFees, getPayments,
 } = require('../controllers/feeController');
 
 // Fees
-router.route('/fees').get(protect, getFees).post(protect, authorize('admin'), createFee);
-router.route('/fees/:id').put(protect, authorize('admin'), updateFee);
+router.route('/fees').get(protect, getFees).post(protect, authorize('admin'), ...validate(feeValidators.createFee), createFee);
+router.route('/fees/:id').put(protect, authorize('admin'), ...validate(feeValidators.updateFee), updateFee);
 
 // Payments
-router.route('/payments').get(protect, authorize('admin'), getPayments).post(protect, authorize('admin'), recordPayment);
+router.route('/payments').get(protect, authorize('admin'), getPayments).post(protect, authorize('admin'), ...validate(feeValidators.recordPayment), recordPayment);
 router.get('/payments/outstanding', protect, authorize('admin'), getOutstandingFees);
-router.get('/payments/student/:studentId', protect, getStudentPayments);
+router.get('/payments/student/:studentId', protect, authorizeStudentRecordAccess('studentId'), ...validate(feeValidators.paymentStudentParam), getStudentPayments);
 
 module.exports = router;

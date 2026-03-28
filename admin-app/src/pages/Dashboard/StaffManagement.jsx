@@ -6,7 +6,7 @@ import { Badge } from '../../components/common/Badge';
 import TeacherFormModal from '../../components/teachers/TeacherFormModal';
 import { toast } from '../../hooks/use-toast';
 import { settingsService, teacherService } from '../../services';
-import { isValidEmail, isValidPhone } from '../../utils/validation';
+import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErrors } from '../../utils/validation';
 
 function getInitials(staff) {
   return `${staff?.firstName?.[0] || ''}${staff?.lastName?.[0] || ''}`.trim() || 'T';
@@ -208,8 +208,9 @@ export default function StaffManagement() {
       }
       setIsModalOpen(false);
     } catch (err) {
-      const message = err.response?.data?.error || 'Failed to save profile.';
-      setErrors({ submit: message });
+      const apiErrors = mapApiValidationErrors(err.response?.data);
+      const message = extractApiErrorMessage(err, 'Failed to save profile.');
+      setErrors({ submit: message, ...apiErrors });
       toast({
         variant: 'destructive',
         title: 'Save failed',
@@ -224,6 +225,31 @@ export default function StaffManagement() {
     if (!selectedStaff) return;
     const file = event.target.files[0];
     if (!file) return;
+
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      const message = 'Documents must be a PDF, JPG, PNG, or WEBP file.';
+      setErrors((current) => ({ ...current, submit: message }));
+      toast({
+        variant: 'destructive',
+        title: 'Invalid document type',
+        description: message,
+      });
+      event.target.value = null;
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      const message = 'Documents must be 10MB or smaller.';
+      setErrors((current) => ({ ...current, submit: message }));
+      toast({
+        variant: 'destructive',
+        title: 'Document too large',
+        description: message,
+      });
+      event.target.value = null;
+      return;
+    }
 
     const form = new FormData();
     form.append('document', file);
@@ -241,8 +267,8 @@ export default function StaffManagement() {
         description: `${file.name} was added to the teacher profile.`,
       });
     } catch (err) {
-      const message = err.response?.data?.error || 'Failed to upload document.';
-      setErrors({ submit: message });
+      const message = extractApiErrorMessage(err, 'Failed to upload document.');
+      setErrors((current) => ({ ...current, submit: message }));
       toast({
         variant: 'destructive',
         title: 'Upload failed',

@@ -67,3 +67,56 @@ exports.authorize = (...roles) => {
     next();
   };
 };
+
+exports.authorizeStudentRecordAccess = (paramName = 'studentId') => {
+  return (req, res, next) => {
+    if (req.user.role !== 'student') {
+      return next();
+    }
+
+    if (!req.user.studentRecordId || req.user.studentRecordId !== req.params[paramName]) {
+      return res.status(403).json({
+        success: false,
+        error: 'Students can only access their own records',
+      });
+    }
+
+    next();
+  };
+};
+
+exports.authorizeResultAccess = (paramName = 'id') => {
+  return async (req, res, next) => {
+    if (req.user.role !== 'student') {
+      return next();
+    }
+
+    try {
+      const result = await prisma.result.findFirst({
+        where: {
+          id: req.params[paramName],
+          schoolId: req.user.schoolId,
+        },
+        select: {
+          id: true,
+          studentId: true,
+        },
+      });
+
+      if (!result) {
+        return res.status(404).json({ success: false, error: 'Result not found' });
+      }
+
+      if (!req.user.studentRecordId || result.studentId !== req.user.studentRecordId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Students can only access their own results',
+        });
+      }
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+};

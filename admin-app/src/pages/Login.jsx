@@ -6,7 +6,7 @@ import Button from '../components/common/Button';
 import { authService } from '../services';
 import { toast } from '../hooks/use-toast';
 import useAuthStore from '../store/authStore';
-import { isValidEmail } from '../utils/validation';
+import { extractApiErrorMessage, isValidEmail, mapApiValidationErrors } from '../utils/validation';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -21,6 +21,7 @@ export default function Login() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
+    setErrors({});
 
     const nextErrors = {};
     if (!email) nextErrors.email = 'Email is required';
@@ -44,7 +45,11 @@ export default function Login() {
       });
       navigate('/dashboard');
     } catch (err) {
-      const message = err.response?.data?.error || err.response?.data?.message || 'Invalid credentials';
+      const apiErrors = mapApiValidationErrors(err.response?.data);
+      const message = extractApiErrorMessage(err, 'Invalid credentials');
+      if (Object.keys(apiErrors).length > 0) {
+        setErrors((current) => ({ ...current, ...apiErrors }));
+      }
       setError(message);
       toast({
         variant: 'destructive',
@@ -70,7 +75,7 @@ export default function Login() {
         <div className="card p-8">
           <form onSubmit={handleSubmit} className="space-y-1">
             {error ? (
-              <div className="mb-4 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700">
+              <div className="mb-4 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
                 {error}
               </div>
             ) : null}

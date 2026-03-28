@@ -87,6 +87,7 @@ const uploadBuffer = async ({ bucket, objectPath, buffer, contentType, cacheCont
 
 module.exports = {
   buckets,
+  getSupabaseClient,
   slugify,
   uploadBuffer,
 };

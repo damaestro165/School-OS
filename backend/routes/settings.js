@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { protect, authorize } = require('../middleware/auth');
+const { validate } = require('../middleware/validation');
+const { settingsValidators } = require('../validators');
 const {
   getSettings, getDashboardStats, updateSchoolProfile, createClass, createSubject, deleteClass, deleteSubject,
   createSession, updateSession, activateSession, verifyCustomDomain,
@@ -8,14 +10,14 @@ const {
 
 router.get('/', protect, authorize('admin'), getSettings);
 router.get('/dashboard', protect, authorize('admin'), getDashboardStats);
-router.put('/school', protect, authorize('admin'), updateSchoolProfile);
+router.put('/school', protect, authorize('admin'), ...validate(settingsValidators.updateSchool), updateSchoolProfile);
 router.post('/school/verify-domain', protect, authorize('admin'), verifyCustomDomain);
-router.post('/sessions', protect, authorize('admin'), createSession);
-router.put('/sessions/:id', protect, authorize('admin'), updateSession);
-router.put('/sessions/:id/activate', protect, authorize('admin'), activateSession);
-router.post('/classes', protect, authorize('admin'), createClass);
-router.delete('/classes/:id', protect, authorize('admin'), deleteClass);
-router.post('/subjects', protect, authorize('admin'), createSubject);
-router.delete('/subjects/:id', protect, authorize('admin'), deleteSubject);
+router.post('/sessions', protect, authorize('admin'), ...validate(settingsValidators.createSession), createSession);
+router.put('/sessions/:id', protect, authorize('admin'), ...validate(settingsValidators.updateSession), updateSession);
+router.put('/sessions/:id/activate', protect, authorize('admin'), ...validate(settingsValidators.activateSession), activateSession);
+router.post('/classes', protect, authorize('admin'), ...validate(settingsValidators.createClass), createClass);
+router.delete('/classes/:id', protect, authorize('admin'), ...validate([settingsValidators.idParam('id', 'Class ID')]), deleteClass);
+router.post('/subjects', protect, authorize('admin'), ...validate(settingsValidators.createSubject), createSubject);
+router.delete('/subjects/:id', protect, authorize('admin'), ...validate([settingsValidators.idParam('id', 'Subject ID')]), deleteSubject);
 
 module.exports = router;

@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const { protect, authorize } = require('../middleware/auth');
+const { protect, authorize, authorizeStudentRecordAccess } = require('../middleware/auth');
+const { validate } = require('../middleware/validation');
+const { attendanceValidators } = require('../validators');
 const { markAttendance, getClassAttendance, getStudentAttendance } = require('../controllers/attendanceController');
 
-router.post('/', protect, authorize('admin', 'teacher'), markAttendance);
-router.get('/class/:classId', protect, getClassAttendance);
-router.get('/student/:studentId', protect, getStudentAttendance);
+router.post('/', protect, authorize('admin', 'teacher'), ...validate(attendanceValidators.mark), markAttendance);
+router.get('/class/:classId', protect, authorize('admin', 'teacher'), ...validate(attendanceValidators.classParam), getClassAttendance);
+router.get('/student/:studentId', protect, authorizeStudentRecordAccess('studentId'), ...validate(attendanceValidators.studentParam), getStudentAttendance);
 
 module.exports = router;
