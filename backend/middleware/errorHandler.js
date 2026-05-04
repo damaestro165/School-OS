@@ -42,6 +42,24 @@ const errorHandler = (err, req, res, next) => {
     return res.status(404).json({ success: false, error: error.message || 'Resource not found' });
   }
 
+  // Postgres / PgBouncer connection errors (e.g. Supabase project paused)
+  const isPgConnectionError =
+    err.code === 'ECONNREFUSED' ||
+    err.code === 'ETIMEDOUT' ||
+    err.code === 'ENOTFOUND' ||
+    (typeof err.message === 'string' && err.message.includes('tenant/user')) ||
+    (typeof err.message === 'string' && err.message.includes('not found')) ||
+    err.code === 'P1001' || // Prisma: can't reach DB server
+    err.code === 'P1002';   // Prisma: DB server timed out
+
+  if (isPgConnectionError) {
+    console.error('[DB Connection Error]', err.message);
+    return res.status(503).json({
+      success: false,
+      error: 'Database is currently unavailable. If you are using Supabase, your project may be paused — please resume it from the Supabase dashboard and try again.',
+    });
+  }
+
   const statusCode =
     Number.isInteger(err.statusCode)
       ? err.statusCode
