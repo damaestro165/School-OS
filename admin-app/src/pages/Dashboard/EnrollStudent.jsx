@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, User, Users as UsersIcon } from 'lucide-react';
+import { ArrowLeft, BookOpen, Copy, User, Users as UsersIcon } from 'lucide-react';
 import Input from '../../components/common/Input';
 import { Select } from '../../components/common/Input';
 import Button from '../../components/common/Button';
@@ -166,17 +166,38 @@ export default function EnrollStudent() {
             <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
               <div className="rounded-xl bg-white p-4 shadow-sm">
                 <p className="text-xs uppercase tracking-wide text-slate-400">Student ID / Login</p>
-                <p className="mt-1 text-base font-bold text-slate-900">{createdStudent.portalAccess.loginIdentifier}</p>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p className="font-mono text-base font-bold text-slate-900">{createdStudent.portalAccess.loginIdentifier}</p>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(createdStudent.portalAccess.loginIdentifier)}
+                    className="shrink-0 text-slate-400 hover:text-slate-700"
+                    title="Copy login"
+                  >
+                    <Copy size={14} />
+                  </button>
+                </div>
               </div>
               <div className="rounded-xl bg-white p-4 shadow-sm">
                 <p className="text-xs uppercase tracking-wide text-slate-400">Temporary Password</p>
-                <p className="mt-1 text-base font-bold text-slate-900">{createdStudent.portalAccess.temporaryPassword}</p>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p className="font-mono text-base font-bold text-slate-900">{createdStudent.portalAccess.temporaryPassword}</p>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(createdStudent.portalAccess.temporaryPassword)}
+                    className="shrink-0 text-slate-400 hover:text-slate-700"
+                    title="Copy password"
+                  >
+                    <Copy size={14} />
+                  </button>
+                </div>
               </div>
               <div className="rounded-xl bg-white p-4 shadow-sm">
                 <p className="text-xs uppercase tracking-wide text-slate-400">Guardian Reference</p>
                 <p className="mt-1 text-base font-bold text-slate-900">{createdStudent.parentName || 'Student / Parent account'}</p>
               </div>
             </div>
+            <p className="mt-3 text-xs text-emerald-700">The student will be prompted to change this password on first login.</p>
           </section>
         ) : null}
         <section className="card p-6">
