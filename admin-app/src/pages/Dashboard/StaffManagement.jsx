@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, Briefcase, Calendar, Download, FileText, Plus, Search, UserCheck, Users } from 'lucide-react';
+import { AlertCircle, Briefcase, Calendar, Copy, Download, FileText, Plus, Search, UserCheck, Users, X } from 'lucide-react';
+
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import TeacherFormModal from '../../components/teachers/TeacherFormModal';
@@ -41,6 +42,7 @@ export default function StaffManagement() {
   const [docUploading, setDocUploading] = useState(false);
   const [errors, setErrors] = useState({});
   const [selectedStaff, setSelectedStaff] = useState(null);
+  const [newCredentials, setNewCredentials] = useState(null);
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -200,10 +202,13 @@ export default function StaffManagement() {
       } else {
         const res = await teacherService.create(payload);
         setStaffData([...staffData, res.data]);
+        if (res.data?.portalAccess) {
+          setNewCredentials(res.data.portalAccess);
+        }
         toast({
           variant: 'success',
           title: 'Teacher created',
-          description: `${res.data?.firstName || formData.firstName} ${res.data?.lastName || formData.lastName} was added successfully.`,
+          description: `${res.data?.firstName || formData.firstName} ${res.data?.lastName || formData.lastName} was added. Share their login credentials below.`,
         });
       }
       setIsModalOpen(false);
@@ -296,6 +301,44 @@ export default function StaffManagement() {
           <Button variant="primary" icon={Plus} onClick={openAddModal} className="bg-blue-600 shadow-sm hover:bg-blue-700">Add New Teacher</Button>
         </div>
       </div>
+
+      {newCredentials && (
+        <div className="relative rounded-xl border border-green-200 bg-green-50 p-4 shadow-sm">
+          <button
+            onClick={() => setNewCredentials(null)}
+            className="absolute right-3 top-3 text-green-400 hover:text-green-700"
+            aria-label="Dismiss"
+          >
+            <X size={16} />
+          </button>
+          <p className="mb-2 text-sm font-bold text-green-800">✅ Teacher created — share these login credentials:</p>
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            <div className="flex items-center justify-between rounded-lg border border-green-200 bg-white px-3 py-2">
+              <span className="text-slate-500">Email:</span>
+              <span className="ml-2 font-mono font-semibold text-slate-800">{newCredentials.loginIdentifier}</span>
+              <button
+                onClick={() => navigator.clipboard.writeText(newCredentials.loginIdentifier)}
+                className="ml-2 text-slate-400 hover:text-slate-700"
+                title="Copy email"
+              >
+                <Copy size={14} />
+              </button>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-green-200 bg-white px-3 py-2">
+              <span className="text-slate-500">Temp password:</span>
+              <span className="ml-2 font-mono font-semibold text-slate-800">{newCredentials.temporaryPassword}</span>
+              <button
+                onClick={() => navigator.clipboard.writeText(newCredentials.temporaryPassword)}
+                className="ml-2 text-slate-400 hover:text-slate-700"
+                title="Copy password"
+              >
+                <Copy size={14} />
+              </button>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-green-700">The teacher will be prompted to change this password on first login.</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
