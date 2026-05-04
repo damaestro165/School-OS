@@ -1,12 +1,15 @@
 const prisma = require('../db/prisma');
 const { serializeSchool } = require('../utils/prismaAdapters');
 
+const PLATFORM_DOMAINS = ['vercel.app', 'render.com', 'onrender.com', 'netlify.app', 'railway.app', 'fly.dev', 'herokuapp.com'];
+
 const isLocalHost = (hostname) =>
   !hostname ||
   hostname === 'localhost' ||
   hostname === '127.0.0.1' ||
   hostname === '::1' ||
-  hostname.endsWith('.localhost');
+  hostname.endsWith('.localhost') ||
+  PLATFORM_DOMAINS.some((platform) => hostname === platform || hostname.endsWith(`.${platform}`));
 
 const normalizeHost = (value = '') => value.toLowerCase().trim().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
 
