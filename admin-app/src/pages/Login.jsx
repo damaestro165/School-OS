@@ -101,7 +101,7 @@ export default function Login() {
               icon={School}
               value={schoolHint}
               onChange={(event) => setSchoolHint(event.target.value)}
-              helpText="Optional when your school has a unique login domain. Helpful in local development too."
+              helpText="Teachers and students: enter your school subdomain (e.g. stpaulsprimary). Admins may leave this blank if your email is unique across schools."
             />
 
             <Input
