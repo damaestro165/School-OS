@@ -29,6 +29,7 @@ exports.protect = async (req, res, next) => {
         subjectLinks: {
           include: { subject: true },
         },
+        studentRecord: true,
         assignedClassLinks: {
           include: {
             class: {

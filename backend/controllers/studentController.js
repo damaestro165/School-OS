@@ -3,13 +3,65 @@ const { buckets, slugify, uploadBuffer } = require('../config/supabaseStorage');
 const { generateStudentId } = require('../utils/generateIds');
 const { parseStudentExcel, generateStudentTemplate } = require('../utils/excelParser');
 const { ensureClassIds } = require('../utils/tenantValidation');
-const { serializeStudent } = require('../utils/prismaAdapters');
+const { hashPassword, serializeStudent } = require('../utils/prismaAdapters');
 
 const studentInclude = {
   class: {
     include: { classTeacher: true },
   },
   userAccount: true,
+};
+
+const buildStudentPortalEmail = (studentId, schoolSubdomain) =>
+  `${String(studentId).toLowerCase()}@${String(schoolSubdomain || 'school').toLowerCase()}.students.schoolos.local`;
+
+const generateTemporaryPassword = (studentId) => {
+  const suffix = Math.random().toString(36).slice(-4).toUpperCase();
+  return `${studentId}!${suffix}`;
+};
+
+const TEMP_PASSWORD_PERMISSION = 'must_change_password';
+
+const withMustChangePassword = (permissions = []) => {
+  const normalized = Array.isArray(permissions) ? permissions.filter(Boolean) : [];
+  return normalized.includes(TEMP_PASSWORD_PERMISSION)
+    ? normalized
+    : [...normalized, TEMP_PASSWORD_PERMISSION];
+};
+
+const buildPortalAccessPayload = (student, temporaryPassword = null) => ({
+  hasAccount: Boolean(student?.userAccountId || student?.userAccount),
+  loginIdentifier: student?.studentId || null,
+  temporaryPassword,
+});
+
+const createStudentPortalAccount = async (tx, { schoolId, schoolSubdomain, student, temporaryPassword }) => {
+  const passwordHash = await hashPassword(temporaryPassword);
+  const user = await tx.user.create({
+    data: {
+      schoolId,
+      firstName: student.firstName,
+      lastName: student.lastName,
+      email: buildStudentPortalEmail(student.studentId, schoolSubdomain),
+      phone: student.parentPhone || '',
+      passwordHash,
+      role: 'STUDENT',
+      status: 'ACTIVE',
+      isActive: student.isActive,
+      permissions: withMustChangePassword(),
+      emergencyContactName: student.parentName || '',
+      emergencyContactRole: 'Parent / Guardian',
+      emergencyContactPhone: student.parentPhone || '',
+      studentRecordId: student.id,
+    },
+  });
+
+  await tx.student.update({
+    where: { id: student.id },
+    data: { userAccountId: user.id },
+  });
+
+  return user;
 };
 
 exports.getStudents = async (req, res, next) => {
@@ -64,7 +116,13 @@ exports.getStudent = async (req, res, next) => {
       include: studentInclude,
     });
     if (!student) return res.status(404).json({ success: false, error: 'Student not found' });
-    res.status(200).json({ success: true, data: serializeStudent(student) });
+    res.status(200).json({
+      success: true,
+      data: {
+        ...serializeStudent(student),
+        portalAccess: buildPortalAccessPayload(student),
+      },
+    });
   } catch (err) { next(err); }
 };
 
@@ -72,12 +130,17 @@ exports.createStudent = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
     await ensureClassIds(req.body.class, schoolId);
+    const school = await prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { subdomain: true },
+    });
 
-    const student = await prisma.$transaction(async (tx) => {
+    const { student, temporaryPassword } = await prisma.$transaction(async (tx) => {
+      const studentId = await generateStudentId(schoolId);
       const created = await tx.student.create({
         data: {
           schoolId,
-          studentId: await generateStudentId(schoolId),
+          studentId,
           firstName: req.body.firstName,
           lastName: req.body.lastName,
           middleName: req.body.middleName || '',
@@ -95,15 +158,35 @@ exports.createStudent = async (req, res, next) => {
         include: studentInclude,
       });
 
+      const generatedPassword = generateTemporaryPassword(studentId);
+      await createStudentPortalAccount(tx, {
+        schoolId,
+        schoolSubdomain: school?.subdomain,
+        student: created,
+        temporaryPassword: generatedPassword,
+      });
+
       await tx.school.update({
         where: { id: schoolId },
         data: { totalStudents: { increment: 1 } },
       });
 
-      return created;
+      const hydratedStudent = await tx.student.findUnique({
+        where: { id: created.id },
+        include: studentInclude,
+      });
+
+      return { student: hydratedStudent, temporaryPassword: generatedPassword };
     });
 
-    res.status(201).json({ success: true, data: serializeStudent(student), message: 'Student created successfully' });
+    res.status(201).json({
+      success: true,
+      data: {
+        ...serializeStudent(student),
+        portalAccess: buildPortalAccessPayload(student, temporaryPassword),
+      },
+      message: 'Student created successfully',
+    });
   } catch (err) { next(err); }
 };
 
@@ -143,8 +226,98 @@ exports.updateStudent = async (req, res, next) => {
       include: studentInclude,
     });
 
-    res.status(200).json({ success: true, data: serializeStudent(student), message: 'Student updated successfully' });
+    res.status(200).json({
+      success: true,
+      data: {
+        ...serializeStudent(student),
+        portalAccess: buildPortalAccessPayload(student),
+      },
+      message: 'Student updated successfully',
+    });
   } catch (err) { next(err); }
+};
+
+exports.resetStudentPortalAccess = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const school = await prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { subdomain: true },
+    });
+
+    const existingStudent = await prisma.student.findFirst({
+      where: { id: req.params.id, schoolId },
+      include: studentInclude,
+    });
+
+    if (!existingStudent) {
+      return res.status(404).json({ success: false, error: 'Student not found' });
+    }
+
+    if (!existingStudent.studentId) {
+      return res.status(400).json({ success: false, error: 'Student ID is required before portal access can be created' });
+    }
+
+    const temporaryPassword = generateTemporaryPassword(existingStudent.studentId);
+    const passwordHash = await hashPassword(temporaryPassword);
+
+    const student = await prisma.$transaction(async (tx) => {
+      const linkedUser = existingStudent.userAccountId
+        ? await tx.user.findUnique({ where: { id: existingStudent.userAccountId } })
+        : await tx.user.findFirst({ where: { studentRecordId: existingStudent.id } });
+      let userId = linkedUser?.id || null;
+
+      if (userId) {
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            firstName: existingStudent.firstName,
+            lastName: existingStudent.lastName,
+            phone: existingStudent.parentPhone || '',
+            email: buildStudentPortalEmail(existingStudent.studentId, school?.subdomain),
+            passwordHash,
+            isActive: existingStudent.isActive,
+            status: existingStudent.isActive ? 'ACTIVE' : 'TERMINATED',
+            permissions: withMustChangePassword(linkedUser?.permissions),
+            emergencyContactName: existingStudent.parentName || '',
+            emergencyContactRole: 'Parent / Guardian',
+            emergencyContactPhone: existingStudent.parentPhone || '',
+            studentRecordId: existingStudent.id,
+          },
+        });
+        if (!existingStudent.userAccountId) {
+          await tx.student.update({
+            where: { id: existingStudent.id },
+            data: { userAccountId: userId },
+          });
+        }
+      } else {
+        const createdUser = await createStudentPortalAccount(tx, {
+          schoolId,
+          schoolSubdomain: school?.subdomain,
+          student: existingStudent,
+          temporaryPassword,
+        });
+        userId = createdUser.id;
+      }
+
+      return tx.student.findUnique({
+        where: { id: existingStudent.id },
+        include: studentInclude,
+      });
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        ...serializeStudent(student),
+        portalAccess: buildPortalAccessPayload(student, temporaryPassword),
+      },
+      message: 'Student portal access is ready',
+    });
+  } catch (err) {
+    next(err);
+  }
 };
 
 exports.uploadStudentPhoto = async (req, res, next) => {
@@ -203,12 +376,19 @@ exports.deleteStudent = async (req, res, next) => {
     const schoolId = req.user.schoolId;
     const student = await prisma.student.findFirst({
       where: { id: req.params.id, schoolId },
-      select: { id: true },
+      select: { id: true, userAccountId: true },
     });
 
     if (!student) return res.status(404).json({ success: false, error: 'Student not found' });
 
     await prisma.$transaction(async (tx) => {
+      const linkedUser = student.userAccountId
+        ? await tx.user.findUnique({ where: { id: student.userAccountId } })
+        : await tx.user.findFirst({ where: { studentRecordId: student.id } });
+
+      if (linkedUser?.id) {
+        await tx.user.delete({ where: { id: linkedUser.id } });
+      }
       await tx.student.delete({ where: { id: student.id } });
       await tx.school.update({
         where: { id: schoolId },

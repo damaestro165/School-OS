@@ -1,234 +1,376 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Users, BookOpen, ClipboardList, Calendar,
-  ChevronLeft, ChevronRight, Clock, MapPin,
-  AlertCircle, Bell, CheckCircle2, ArrowUpRight,
-  Upload, Play, Send,
+  ChevronRight, Clock, MapPin,
+  AlertCircle, Bell, CheckCircle2,
+  Megaphone, BarChart2, FileCheck2,
 } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import { portalService } from '../../services';
+import useAuthStore from '../../store/authStore';
 
-/* ── timetable data ── */
-const days = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
-const slots = [
-  { time: '09:00 - 10:00', classes: ['Math G10', 'Math G10', 'Math G10', 'Algebra G11', 'Geometry G9'] },
-  { time: '10:15 - 11:15', classes: ['Prep Period', 'Algebra G11', 'Prep Period', 'Geometry G9', 'Prep Period'] },
-  { time: '11:30 - 12:30', classes: ['Geometry G9', 'Algebra G11', 'Algebra G11', 'Math G10', 'Algebra G11'] },
-];
+const PRIORITY_MAP = {
+  URGENT:    { color: 'text-red-600',     bg: 'bg-red-50',     icon: AlertCircle },
+  IMPORTANT: { color: 'text-amber-600',   bg: 'bg-amber-50',   icon: Bell },
+  GENERAL:   { color: 'text-blue-600',    bg: 'bg-blue-50',    icon: Megaphone },
+};
 
-/* ── results submission ── */
-const results = [
-  { title: 'Grade 10 Math Midterm', due: 'Due by Friday, Oct 27', status: 'IN PROGRESS', statusColor: 'info', progress: 75, graded: '24/32', action: 'Continue' },
-  { title: 'Algebra Quiz 3', due: 'Overdue by 1 day', status: 'OVERDUE', statusColor: 'danger', progress: 10, graded: '3/28', action: 'Start Now' },
-  { title: 'Geometry Weekly Test', due: 'Due in 4 days', status: 'NOT STARTED', statusColor: 'gray', progress: 0, graded: '0/30', action: 'Upload' },
-];
-
-/* ── announcements ── */
-const announcements = [
-  { type: 'URGENT',  time: '2h ago',     title: 'Emergency Faculty Meeting',      desc: 'All teachers must attend the brief meeting in the Auditorium at 3:15 PM regarding upcoming events.', color: 'text-danger-600', bgIcon: 'bg-danger-50', link: 'Read more' },
-  { type: 'GENERAL', time: 'Yesterday',  title: 'Annual Science Fair 2023',        desc: 'Project registration for the Science Fair is now open. Encourage students to submit by Oct 31.',       color: 'text-info-600',   bgIcon: 'bg-info-50',   link: 'View details' },
-  { type: 'UPDATE',  time: '2 days ago', title: 'New Lesson Planning Tool',        desc: 'The v2.1 update for the lesson planner is now live with enhanced AI suggestions.',                     color: 'text-success-600', bgIcon: 'bg-success-50', link: 'Try it out' },
-];
-
-/* ── upcoming classes ── */
-const upcoming = [
-  { title: 'Advanced Algebra', grade: 'Grade 11 • Section B', room: 'Room 405', time: '11:30 AM', color: 'bg-secondary-100' },
-  { title: 'Geometry Essentials', grade: 'Grade 9 • Section A', room: 'Room 201', time: '01:45 PM', color: 'bg-primary-100' },
-];
+const LEVEL_COLORS = {
+  NURSERY:          'bg-pink-100 text-pink-700',
+  PRIMARY:          'bg-emerald-100 text-emerald-700',
+  JUNIOR_SECONDARY: 'bg-blue-100 text-blue-700',
+  SENIOR_SECONDARY: 'bg-violet-100 text-violet-700',
+};
 
 export default function TeacherDashboard() {
-  const todayIndex = 1; // Tuesday
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    portalService
+      .getTeacherDashboard()
+      .then((res) => setData(res.data))
+      .catch((err) => console.error('Teacher dashboard error:', err))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+      </div>
+    );
+  }
+
+  const {
+    myClassesCount = 0,
+    mySubjectsCount = 0,
+    pendingResultsCount = 0,
+    attendancePercent,
+    myClasses = [],
+    mySubjects = [],
+    pendingResults = [],
+    announcements = [],
+    currentTerm = 'Current Term',
+  } = data || {};
+
+  const firstName = user?.firstName || 'Teacher';
+  const today = new Date();
+  const dateStr = today.toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const statCards = [
+    {
+      label: 'My Classes',
+      value: myClassesCount,
+      helper: `${myClasses.reduce((sum, c) => sum + (c.studentCount || 0), 0)} total students`,
+      icon: Users,
+      accent: 'bg-blue-100 text-blue-600',
+    },
+    {
+      label: 'My Subjects',
+      value: mySubjectsCount,
+      helper: mySubjects.slice(0, 2).map((s) => s.name).join(', ') || 'None assigned',
+      icon: BookOpen,
+      accent: 'bg-emerald-100 text-emerald-600',
+    },
+    {
+      label: 'Pending Results',
+      value: pendingResultsCount,
+      helper: pendingResultsCount > 0 ? 'Awaiting admin approval' : 'All results submitted',
+      icon: ClipboardList,
+      accent: 'bg-amber-100 text-amber-600',
+    },
+    {
+      label: "Today's Attendance",
+      value: attendancePercent !== null ? `${attendancePercent}%` : '--',
+      helper: attendancePercent !== null ? 'Across your classes' : 'Not yet recorded',
+      icon: CheckCircle2,
+      accent: 'bg-violet-100 text-violet-600',
+      progress: attendancePercent,
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-6 animate-in fade-in duration-500">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="page-title">Good morning, Mr. Smith</h1>
-          <p className="page-subtitle">Tuesday, October 24th, 2023 • Term 2, Week 4</p>
+          <h1 className="flex items-center gap-2 text-2xl font-heading font-extrabold text-slate-900">
+            Good morning, {firstName} <BarChart2 className="text-blue-500" size={24} />
+          </h1>
+          <p className="mt-1 text-sm font-medium text-slate-500">
+            {dateStr} | {currentTerm}
+          </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" icon={Calendar}>My Schedule</Button>
-          <Button variant="primary" icon={Users}>Take Attendance</Button>
+          <Button
+            variant="outline"
+            icon={Calendar}
+            className="bg-white font-semibold"
+            onClick={() => navigate('/dashboard/attendance')}
+          >
+            Open Register
+          </Button>
+          <Button
+            variant="primary"
+            icon={Users}
+            className="font-semibold"
+            onClick={() => navigate('/dashboard/attendance')}
+          >
+            Take Attendance
+          </Button>
         </div>
       </div>
 
-      {/* Top row: stat cards + results panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: stat cards */}
-        <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {/* Attendance */}
-          <div className="stat-card card-hover flex-col items-start">
-            <div className="flex items-center justify-between w-full">
-              <p className="text-xs font-medium text-slate-500">Today's Attendance</p>
-              <div className="p-2 rounded-xl bg-info-50"><Users size={16} className="text-info-600" /></div>
+      {/* Stat Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {statCards.map((card) => (
+          <div
+            key={card.label}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className={`rounded-xl p-3 ${card.accent}`}>
+                <card.icon size={20} />
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-medium text-slate-500">{card.label}</p>
+                <p className="text-3xl font-extrabold text-slate-900">{card.value}</p>
+              </div>
             </div>
-            <p className="text-3xl font-bold text-slate-800 mt-1">94%<span className="text-sm text-success-600 ml-1 font-medium">↑2%</span></p>
-            <p className="text-xs text-slate-400 mt-0.5">282 of 300 students present</p>
-          </div>
-          {/* Classes Today */}
-          <div className="stat-card card-hover flex-col items-start">
-            <div className="flex items-center justify-between w-full">
-              <p className="text-xs font-medium text-slate-500">Classes Today</p>
-              <div className="p-2 rounded-xl bg-success-50"><BookOpen size={16} className="text-success-600" /></div>
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <p className="text-sm text-slate-500">{card.helper}</p>
+              {card.progress !== null && card.progress !== undefined && (
+                <div className="mt-3">
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-700"
+                      style={{ width: `${Math.min(card.progress, 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-            <p className="text-3xl font-bold text-slate-800 mt-1">5 <span className="text-sm text-slate-400 font-medium">Assigned</span></p>
-            <p className="text-xs text-slate-400 mt-0.5">Next: Grade 10 Math (11:30)</p>
           </div>
-          {/* Pending Results */}
-          <div className="stat-card card-hover flex-col items-start">
-            <div className="flex items-center justify-between w-full">
-              <p className="text-xs font-medium text-slate-500">Pending Results</p>
-              <div className="p-2 rounded-xl bg-warning-50"><ClipboardList size={16} className="text-warning-600" /></div>
-            </div>
-            <p className="text-3xl font-bold text-slate-800 mt-1">3 <span className="text-sm text-warning-500 font-medium">Due soon</span></p>
-            <p className="text-xs text-slate-400 mt-0.5">Latest: Physics Quiz 2</p>
-          </div>
-        </div>
+        ))}
+      </div>
 
-        {/* Right: Results Submission */}
-        <div className="card p-5">
-          <h2 className="text-base font-heading font-bold text-slate-800 mb-4">Results Submission</h2>
-          <div className="space-y-4">
-            {results.map((r, i) => (
-              <div key={i} className="pb-3 border-b border-slate-50 last:border-0 last:pb-0">
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-sm font-semibold text-slate-800">{r.title}</p>
-                  <Badge variant={r.statusColor}>{r.status}</Badge>
-                </div>
-                <p className="text-xs text-slate-400 mb-1.5">{r.due}</p>
-                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-1.5">
-                  <div
-                    className={`h-full rounded-full ${r.statusColor === 'danger' ? 'bg-danger-500' : r.statusColor === 'info' ? 'bg-info-500' : 'bg-slate-300'}`}
-                    style={{ width: `${r.progress}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-400">{r.graded} students graded</span>
-                  <button className={`text-xs font-semibold ${r.statusColor === 'danger' ? 'text-danger-600' : 'text-info-600'}`}>
-                    {r.action}
+      {/* Main Grid: Classes + Results */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
+        {/* My Classes */}
+        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 p-6">
+            <div>
+              <h2 className="text-xl font-heading font-extrabold text-slate-900">
+                My Classes
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Classes assigned to you this term
+              </p>
+            </div>
+            <div className="rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-blue-700">
+              {myClassesCount} classes
+            </div>
+          </div>
+
+          {myClasses.length > 0 ? (
+            <div className="divide-y divide-slate-100">
+              {myClasses.map((cls) => (
+                <div
+                  key={cls.classId}
+                  className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className={`rounded-xl px-3 py-2 text-xs font-bold ${LEVEL_COLORS[cls.level] || 'bg-slate-100 text-slate-600'}`}>
+                      {(cls.level || '').replace(/_/g, ' ')}
+                    </div>
+                    <div>
+                      <p className="text-lg font-bold text-slate-900">{cls.name}</p>
+                      <p className="mt-0.5 text-sm text-slate-500">
+                        {cls.studentCount} student{cls.studentCount !== 1 ? 's' : ''} enrolled
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/dashboard/attendance')}
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700"
+                  >
+                    View <ChevronRight size={16} />
                   </button>
                 </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-6">
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+                <Users className="mx-auto text-slate-400" size={28} />
+                <p className="mt-3 text-lg font-bold text-slate-900">No classes assigned yet</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Ask your administrator to assign you to classes.
+                </p>
               </div>
-            ))}
-          </div>
-          <button className="w-full mt-3 text-center text-sm text-slate-500 hover:text-slate-700 py-2 border-t border-slate-100">
-            View All Submissions
-          </button>
-        </div>
-      </div>
+            </div>
+          )}
+        </section>
 
-      {/* Timetable + Announcements */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        {/* Timetable */}
-        <div className="lg:col-span-3 card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-heading font-bold text-slate-800">Weekly Timetable</h2>
-            <div className="flex items-center gap-2">
-              <button className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"><ChevronLeft size={16} /></button>
-              <button className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"><ChevronRight size={16} /></button>
+        {/* Pending Results */}
+        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 p-6">
+            <h2 className="text-xl font-heading font-extrabold text-slate-900">Results Queue</h2>
+            <div className="rounded-full bg-amber-50 px-4 py-2 text-sm font-bold text-amber-700">
+              {pendingResultsCount} pending
             </div>
           </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr>
-                  <th className="px-3 py-2 text-left text-xs font-semibold text-slate-400 uppercase w-24">Time</th>
-                  {days.map((d, i) => (
-                    <th key={d} className={`px-3 py-2 text-center text-xs font-semibold uppercase ${i === todayIndex ? 'text-info-600' : 'text-slate-400'}`}>
-                      {d}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {slots.map((slot) => (
-                  <tr key={slot.time} className="border-t border-slate-50">
-                    <td className="px-3 py-3 text-xs text-slate-400 whitespace-nowrap">{slot.time}</td>
-                    {slot.classes.map((cls, ci) => {
-                      const isToday = ci === todayIndex;
-                      const isHighlight = isToday && cls !== 'Prep Period';
-                      return (
-                        <td key={ci} className="px-1.5 py-2 text-center">
-                          <span className={`inline-block px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                            isHighlight
-                              ? 'bg-info-500 text-white'
-                              : cls === 'Prep Period'
-                                ? 'bg-slate-50 text-slate-400'
-                                : 'bg-slate-50 text-slate-700'
-                          }`}>
-                            {cls}
-                          </span>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Announcements */}
-        <div className="lg:col-span-2 card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-heading font-bold text-slate-800">Announcements</h2>
-            <span className="w-6 h-6 rounded-full bg-success-500 text-white text-xs flex items-center justify-center font-bold">2</span>
-          </div>
-          <div className="space-y-4">
-            {announcements.map((a, i) => (
-              <div key={i} className="pb-4 border-b border-slate-50 last:border-0 last:pb-0">
-                <div className="flex items-start gap-3">
-                  <div className={`p-2 rounded-xl ${a.bgIcon} shrink-0 mt-0.5`}>
-                    {a.type === 'URGENT' ? <AlertCircle size={16} className="text-danger-600" />
-                      : a.type === 'GENERAL' ? <Calendar size={16} className="text-info-600" />
-                      : <CheckCircle2 size={16} className="text-success-600" />}
+          <div className="space-y-5 p-6">
+            {pendingResults.length > 0 ? (
+              pendingResults.map((pr) => (
+                <div key={pr.classId} className="flex items-start gap-4">
+                  <div className="rounded-full bg-amber-100 p-2.5 text-amber-600">
+                    <FileCheck2 size={16} />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className={`text-[10px] font-bold uppercase tracking-wider ${a.color}`}>{a.type}</span>
-                      <span className="text-[10px] text-slate-400">{a.time}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-4">
+                      <p className="text-sm font-bold text-slate-900">{pr.className}</p>
+                      <Badge variant="warning">{pr.total} pending</Badge>
                     </div>
-                    <p className="text-sm font-semibold text-slate-800">{a.title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{a.desc}</p>
-                    <button className={`text-xs font-medium mt-1 ${a.color}`}>{a.link}</button>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Last updated {new Date(pr.latestUpdate).toLocaleDateString()}
+                    </p>
                   </div>
+                </div>
+              ))
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+                <CheckCircle2 className="mx-auto text-emerald-500" size={28} />
+                <p className="mt-3 text-lg font-bold text-slate-900">All clear!</p>
+                <p className="mt-1 text-sm text-slate-500">No pending results to review.</p>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Announcements + Quick Actions */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Announcements */}
+        <section className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-xl font-heading font-extrabold text-slate-900">Announcements</h2>
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/announcements')}
+              className="text-sm font-semibold text-blue-600 hover:text-blue-700"
+            >
+              View all
+            </button>
+          </div>
+          {announcements.length > 0 ? (
+            <div className="space-y-4">
+              {announcements.map((a) => {
+                const meta = PRIORITY_MAP[a.priority] || PRIORITY_MAP.GENERAL;
+                const Icon = meta.icon;
+                return (
+                  <div key={a.id} className="flex items-start gap-4 pb-4 border-b border-slate-100 last:border-0 last:pb-0">
+                    <div className={`rounded-xl p-2.5 ${meta.bg} shrink-0`}>
+                      <Icon size={16} className={meta.color} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <span className={`text-[10px] font-bold uppercase tracking-wider ${meta.color}`}>
+                          {a.priority}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(a.publishedAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-slate-800">{a.title}</p>
+                      <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{a.message}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">No announcements yet.</p>
+          )}
+        </section>
+
+        {/* Quick Actions */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
+              <ClipboardList size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg font-heading font-extrabold text-slate-900">Quick Actions</h2>
+              <p className="text-sm text-slate-500">Common teacher tasks</p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/attendance')}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50"
+            >
+              Take Attendance
+              <ChevronRight size={16} className="text-slate-400" />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/results-review')}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50"
+            >
+              Enter/Review Results
+              <ChevronRight size={16} className="text-slate-400" />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/announcements')}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50"
+            >
+              Announcements
+              <ChevronRight size={16} className="text-slate-400" />
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {/* My Subjects */}
+      {mySubjects.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-heading font-extrabold text-slate-900 mb-4">My Subjects</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {mySubjects.map((subj) => (
+              <div
+                key={subj.subjectId}
+                className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
+              >
+                <div className="rounded-lg bg-emerald-100 p-2 text-emerald-600">
+                  <BookOpen size={16} />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-slate-900">{subj.name}</p>
+                  {subj.code && <p className="text-xs text-slate-500">{subj.code}</p>}
                 </div>
               </div>
             ))}
           </div>
-        </div>
-      </div>
-
-      {/* Upcoming Classes */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-heading font-bold text-slate-800">Upcoming Classes Today</h2>
-          <button className="text-xs font-medium text-info-600">View Full Day</button>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {upcoming.map((u, i) => (
-            <div key={i} className="card card-hover p-5 flex items-start gap-4">
-              <div className={`w-14 h-14 rounded-xl ${u.color} flex items-center justify-center shrink-0`}>
-                <BookOpen size={22} className="text-slate-600" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-800">{u.title}</p>
-                <p className="text-xs text-slate-400">{u.grade}</p>
-                <div className="flex items-center gap-3 mt-2 text-xs text-slate-500">
-                  <span className="flex items-center gap-1"><MapPin size={12} /> {u.room}</span>
-                  <span className="flex items-center gap-1"><Clock size={12} /> {u.time}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+        </section>
+      )}
 
       {/* Footer */}
       <footer className="flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 pt-4 border-t border-slate-100">
-        <p>© 2023 School OS Platform • Version 2.4.0</p>
+        <p>© {new Date().getFullYear()} School OS Platform</p>
         <div className="flex gap-4 mt-2 sm:mt-0">
           <a href="#" className="hover:text-slate-600">Privacy Policy</a>
           <a href="#" className="hover:text-slate-600">Terms of Service</a>

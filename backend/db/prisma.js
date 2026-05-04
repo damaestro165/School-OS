@@ -13,6 +13,10 @@ const prisma =
   new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
     log: process.env.NODE_ENV === 'development' ? ['query', 'info', 'warn', 'error'] : ['error'],
+    transactionOptions: {
+      maxWait: 10000,
+      timeout: 15000,
+    },
   });
 
 if (process.env.NODE_ENV !== 'production') {

@@ -9,6 +9,7 @@ import useAuthStore from '../../store/authStore';
 export default function Settings() {
   const school = useAuthStore((state) => state.school);
   const updateSchool = useAuthStore((state) => state.updateSchool);
+  const updateUser = useAuthStore((state) => state.updateUser);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [verifyingDomain, setVerifyingDomain] = useState(false);
@@ -171,10 +172,13 @@ export default function Settings() {
 
     try {
       setChangingPassword(true);
-      await authService.changePassword({
+      const res = await authService.changePassword({
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       });
+      if (res.data?.user) {
+        updateUser(res.data.user);
+      }
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       toast({
         variant: 'success',

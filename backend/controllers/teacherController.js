@@ -25,6 +25,20 @@ const staffInclude = {
   documents: true,
 };
 
+const generateTemporaryPassword = (seed = 'School') => {
+  const suffix = Math.random().toString(36).slice(-4).toUpperCase();
+  return `${String(seed).slice(0, 4)}!${suffix}9`;
+};
+
+const TEMP_PASSWORD_PERMISSION = 'must_change_password';
+
+const withMustChangePassword = (permissions = []) => {
+  const normalized = Array.isArray(permissions) ? permissions.filter(Boolean) : [];
+  return normalized.includes(TEMP_PASSWORD_PERMISSION)
+    ? normalized
+    : [...normalized, TEMP_PASSWORD_PERMISSION];
+};
+
 const syncTeacherAssignments = async (tx, teacherId, subjects, assignedClasses) => {
   if (Array.isArray(subjects)) {
     await tx.teacherSubjectAssignment.deleteMany({ where: { teacherId } });
@@ -95,6 +109,10 @@ exports.createTeacher = async (req, res, next) => {
     });
     if (existing) return res.status(400).json({ success: false, error: 'Email already in use' });
 
+    const isGeneratedPassword = !password;
+    const temporaryPassword = password || generateTemporaryPassword(firstName || 'Staff');
+    const hashedPassword = await hashPassword(temporaryPassword);
+
     const createdTeacher = await prisma.$transaction(async (tx) => {
       const teacher = await tx.user.create({
         data: {
@@ -103,11 +121,11 @@ exports.createTeacher = async (req, res, next) => {
           lastName,
           email: String(email).toLowerCase(),
           phone: phone || '',
-          passwordHash: await hashPassword(password || 'Default@123'),
+          passwordHash: hashedPassword,
           role: toUserRoleEnum(role || 'teacher'),
           status: 'ACTIVE',
           isActive: true,
-          permissions: permissions || [],
+          permissions: isGeneratedPassword ? withMustChangePassword(permissions) : (permissions || []),
           emergencyContactName: emergencyContact?.name || '',
           emergencyContactRole: emergencyContact?.relationship || '',
           emergencyContactPhone: emergencyContact?.phone || '',
@@ -137,7 +155,17 @@ exports.createTeacher = async (req, res, next) => {
       });
     });
 
-    res.status(201).json({ success: true, data: serializeUser(createdTeacher), message: 'Staff member created successfully' });
+    res.status(201).json({
+      success: true,
+      data: {
+        ...serializeUser(createdTeacher),
+        portalAccess: {
+          loginIdentifier: String(email).toLowerCase(),
+          temporaryPassword,
+        },
+      },
+      message: 'Staff member created successfully',
+    });
   } catch (err) { next(err); }
 };
 

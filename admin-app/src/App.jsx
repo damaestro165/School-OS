@@ -19,12 +19,37 @@ import ResultsReview from './pages/Dashboard/ResultsReview';
 import Reports from './pages/Dashboard/Reports';
 import Announcements from './pages/Dashboard/Announcements';
 import Settings from './pages/Dashboard/Settings';
+import AccountSecurity from './pages/Dashboard/AccountSecurity';
 import { Toaster } from './components/ui/toaster';
 import useAuthStore from './store/authStore';
 
 function ProtectedRoute({ children }) {
   const token = useAuthStore((state) => state.token);
   return token ? children : <Navigate to="/login" replace />;
+}
+
+function RoleRoute({ allow, children }) {
+  const role = useAuthStore((state) => state.user?.role);
+
+  if (!role || allow.includes(role)) {
+    return children;
+  }
+
+  return <Navigate to="/dashboard" replace />;
+}
+
+function DashboardHome() {
+  const role = useAuthStore((state) => state.user?.role);
+
+  if (role === 'teacher') {
+    return <TeacherDashboard />;
+  }
+
+  if (role === 'student') {
+    return <StudentDashboard />;
+  }
+
+  return <AdminDashboard />;
 }
 
 export default function App() {
@@ -39,22 +64,24 @@ export default function App() {
 
           {/* Dashboard with layout */}
           <Route path="/dashboard" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            <Route index element={<AdminDashboard />} />
-            <Route path="student-view" element={<StudentDashboard />} />
-            <Route path="schedule" element={<WeeklySchedule />} />
-            <Route path="students" element={<Students />} />
-            <Route path="students/enroll" element={<EnrollStudent />} />
-            <Route path="students/:id" element={<StudentProfile />} />
-            <Route path="teachers" element={<TeacherDashboard />} />
-            <Route path="staff" element={<StaffManagement />} />
-            <Route path="staff/:id" element={<TeacherProfile />} />
-            <Route path="finances" element={<Finances />} />
-            <Route path="academics" element={<Academics />} />
-            <Route path="attendance" element={<AttendanceManagement />} />
-            <Route path="results-review" element={<ResultsReview />} />
-            <Route path="reports" element={<Reports />} />
+            <Route index element={<DashboardHome />} />
+            <Route path="student-view" element={<Navigate to="/dashboard" replace />} />
+            <Route path="schedule" element={<RoleRoute allow={['student', 'admin']}><WeeklySchedule /></RoleRoute>} />
+            <Route path="students" element={<RoleRoute allow={['admin']}><Students /></RoleRoute>} />
+            <Route path="students/enroll" element={<RoleRoute allow={['admin']}><EnrollStudent /></RoleRoute>} />
+            <Route path="students/:id" element={<RoleRoute allow={['admin', 'student']}><StudentProfile /></RoleRoute>} />
+            <Route path="teacher" element={<RoleRoute allow={['teacher', 'admin']}><TeacherDashboard /></RoleRoute>} />
+            <Route path="teachers" element={<RoleRoute allow={['teacher', 'admin']}><TeacherDashboard /></RoleRoute>} />
+            <Route path="account-security" element={<AccountSecurity />} />
+            <Route path="staff" element={<RoleRoute allow={['admin']}><StaffManagement /></RoleRoute>} />
+            <Route path="staff/:id" element={<RoleRoute allow={['admin']}><TeacherProfile /></RoleRoute>} />
+            <Route path="finances" element={<RoleRoute allow={['admin']}><Finances /></RoleRoute>} />
+            <Route path="academics" element={<RoleRoute allow={['admin']}><Academics /></RoleRoute>} />
+            <Route path="attendance" element={<RoleRoute allow={['teacher', 'admin']}><AttendanceManagement /></RoleRoute>} />
+            <Route path="results-review" element={<RoleRoute allow={['teacher', 'admin']}><ResultsReview /></RoleRoute>} />
+            <Route path="reports" element={<RoleRoute allow={['admin']}><Reports /></RoleRoute>} />
             <Route path="announcements" element={<Announcements />} />
-            <Route path="settings" element={<Settings />} />
+            <Route path="settings" element={<RoleRoute allow={['admin']}><Settings /></RoleRoute>} />
           </Route>
 
           {/* Default redirect */}

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CalendarDays, CreditCard, Download, Edit2, GraduationCap, Home, IdCard, Mail, Phone, UploadCloud, User2, Users, Wallet, X } from 'lucide-react';
+import { CalendarDays, CreditCard, Download, Edit2, GraduationCap, Home, IdCard, Mail, Phone, RefreshCcw, UploadCloud, User2, Users, Wallet, X } from 'lucide-react';
 import { Badge } from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import Input, { Select } from '../../components/common/Input';
 import { toast } from '../../hooks/use-toast';
 import { attendanceService, feeService, resultService, settingsService, studentService } from '../../services';
+import useAuthStore from '../../store/authStore';
 import { isValidEmail, isValidPhone } from '../../utils/validation';
 
 function formatDate(value) {
@@ -26,6 +27,8 @@ function formatStatusLabel(value) {
 
 export default function StudentProfile() {
   const { id } = useParams();
+  const role = useAuthStore((state) => state.user?.role);
+  const isAdmin = role === 'admin';
   const [loading, setLoading] = useState(true);
   const [student, setStudent] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -35,6 +38,7 @@ export default function StudentProfile() {
   const [classOptions, setClassOptions] = useState([]);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [resettingPortal, setResettingPortal] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [formData, setFormData] = useState({
     firstName: '',
@@ -54,19 +58,19 @@ export default function StudentProfile() {
     const loadProfile = async () => {
       try {
         setLoading(true);
-        const [studentRes, paymentsRes, resultsRes, attendanceRes] = await Promise.all([
+        const [studentRes, paymentsRes, resultsRes, attendanceRes, settingsRes] = await Promise.all([
           studentService.getOne(id),
           feeService.getStudentPayments(id),
           resultService.getStudentResults(id),
           attendanceService.getStudent(id),
+          isAdmin ? settingsService.getSettings() : Promise.resolve(null),
         ]);
-        const settingsRes = await settingsService.getSettings();
 
         setStudent(studentRes.data || null);
         setPayments(paymentsRes.data || []);
         setResults(resultsRes.data || []);
         setAttendance(attendanceRes.data || null);
-        setClassOptions(settingsRes.data?.classes || []);
+        setClassOptions(settingsRes?.data?.classes || []);
       } catch (err) {
         toast({
           variant: 'destructive',
@@ -79,7 +83,7 @@ export default function StudentProfile() {
     };
 
     loadProfile();
-  }, [id]);
+  }, [id, isAdmin]);
 
   const totalPaid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const approvedResults = useMemo(() => results.filter((result) => result.isApproved), [results]);
@@ -212,13 +216,40 @@ export default function StudentProfile() {
     }
   };
 
+  const handleResetPortalAccess = async () => {
+    try {
+      setResettingPortal(true);
+      const res = await studentService.resetPortalAccess(id);
+      setStudent(res.data || null);
+      toast({
+        variant: 'success',
+        title: 'Portal access ready',
+        description: `Login: ${res.data?.portalAccess?.loginIdentifier} | Temporary password: ${res.data?.portalAccess?.temporaryPassword}`,
+      });
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Portal reset failed',
+        description: err.response?.data?.error || 'Student portal access could not be reset.',
+      });
+    } finally {
+      setResettingPortal(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
         <p className="mb-1 text-sm text-slate-500">
-          <Link to="/dashboard/students" className="text-blue-600 hover:text-blue-700">Students</Link> / {student.firstName} {student.lastName}
+          {isAdmin ? (
+            <>
+              <Link to="/dashboard/students" className="text-blue-600 hover:text-blue-700">Students</Link> / {student.firstName} {student.lastName}
+            </>
+          ) : (
+            <>My Record / {student.firstName} {student.lastName}</>
+          )}
         </p>
-        <h1 className="text-3xl font-heading font-extrabold text-slate-900">Student Profile</h1>
+        <h1 className="text-3xl font-heading font-extrabold text-slate-900">{isAdmin ? 'Student Profile' : 'My Student Record'}</h1>
       </div>
 
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
@@ -233,17 +264,19 @@ export default function StudentProfile() {
                   <span>{student.firstName?.[0]}{student.lastName?.[0]}</span>
                 )}
               </div>
-              <label className="absolute -bottom-2 right-0 flex cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white shadow-sm hover:bg-slate-800">
-                <UploadCloud size={12} />
-                {uploadingPhoto ? 'Uploading...' : 'Upload'}
-                <input type="file" className="hidden" accept="image/*" onChange={handlePhotoUpload} disabled={uploadingPhoto} />
-              </label>
+              {isAdmin ? (
+                <label className="absolute -bottom-2 right-0 flex cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white shadow-sm hover:bg-slate-800">
+                  <UploadCloud size={12} />
+                  {uploadingPhoto ? 'Uploading...' : 'Upload'}
+                  <input type="file" className="hidden" accept="image/*" onChange={handlePhotoUpload} disabled={uploadingPhoto} />
+                </label>
+              ) : null}
             </div>
             <div className="pb-2">
               <h2 className="text-3xl font-bold text-slate-900">{student.firstName} {student.lastName}</h2>
               <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-slate-500">
                 <span>{student.studentId || 'Pending student ID'}</span>
-                <span>•</span>
+                <span>|</span>
                 <span>{student.class?.name || 'Unassigned class'}</span>
                 <Badge variant={student.status === 'active' ? 'success' : student.status === 'graduated' ? 'secondary' : 'danger'}>
                   {student.status}
@@ -252,10 +285,12 @@ export default function StudentProfile() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Button variant="outline" onClick={openEditModal}>
-              <Edit2 size={16} className="mr-2" />
-              Edit Profile
-            </Button>
+            {isAdmin ? (
+              <Button variant="outline" onClick={openEditModal}>
+                <Edit2 size={16} className="mr-2" />
+                Edit Profile
+              </Button>
+            ) : null}
             <Button variant="outline" onClick={() => window.history.back()}>Back</Button>
           </div>
         </div>
@@ -292,6 +327,37 @@ export default function StudentProfile() {
               <div className="flex items-start gap-3"><Phone size={16} className="mt-0.5 text-slate-400" /><div><p className="text-xs uppercase tracking-wide text-slate-400">Phone Number</p><p className="font-medium text-slate-900">{student.parentPhone || 'Not recorded'}</p></div></div>
               <div className="flex items-start gap-3"><Mail size={16} className="mt-0.5 text-slate-400" /><div><p className="text-xs uppercase tracking-wide text-slate-400">Email Address</p><p className="font-medium text-slate-900">{student.parentEmail || 'Not recorded'}</p></div></div>
               <div className="flex items-start gap-3"><Home size={16} className="mt-0.5 text-slate-400" /><div><p className="text-xs uppercase tracking-wide text-slate-400">Home Address</p><p className="font-medium text-slate-900">{student.parentAddress || 'No guardian address recorded.'}</p></div></div>
+            </div>
+          </section>
+
+          <section className="card p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-heading font-extrabold text-slate-900">Portal Access</h2>
+                <p className="mt-1 text-sm text-slate-500">Student and parent currently share this login.</p>
+              </div>
+              {isAdmin ? (
+                <Button variant="outline" onClick={handleResetPortalAccess} loading={resettingPortal}>
+                  <RefreshCcw size={16} className="mr-2" />
+                  {student?.portalAccess?.hasAccount ? 'Reset Access' : 'Create Access'}
+                </Button>
+              ) : null}
+            </div>
+            <div className="mt-4 space-y-3 text-sm text-slate-600">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-400">Login Identifier</p>
+                <p className="font-medium text-slate-900">{student?.portalAccess?.loginIdentifier || student.studentId || 'Not available'}</p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-400">Status</p>
+                <p className="font-medium text-slate-900">{student?.portalAccess?.hasAccount ? 'Portal account active' : 'No portal account yet'}</p>
+              </div>
+              {student?.portalAccess?.temporaryPassword ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                  <p className="text-xs uppercase tracking-wide text-amber-700">Temporary Password</p>
+                  <p className="mt-1 font-semibold text-amber-900">{student.portalAccess.temporaryPassword}</p>
+                </div>
+              ) : null}
             </div>
           </section>
         </div>
@@ -384,7 +450,7 @@ export default function StudentProfile() {
         </div>
       </div>
 
-      {isEditOpen ? (
+      {isAdmin && isEditOpen ? (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">

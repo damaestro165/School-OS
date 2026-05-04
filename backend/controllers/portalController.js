@@ -37,6 +37,36 @@ const getDomainVerificationConfig = () => {
   };
 };
 
+const formatCurrency = (value) => Number(value || 0);
+
+const formatAnnouncementPriority = (value = 'GENERAL') => String(value).toLowerCase();
+
+const buildStudentAttendanceSummary = (attendanceRows = [], studentId) => {
+  const studentRecords = attendanceRows
+    .map((attendance) => {
+      const record = attendance.records.find((item) => item.studentId === studentId);
+      return record
+        ? {
+            date: attendance.date,
+            status: record.status,
+          }
+        : null;
+    })
+    .filter(Boolean);
+
+  const totalDays = studentRecords.length;
+  const presentDays = studentRecords.filter((record) => record.status === 'PRESENT').length;
+  const absentDays = totalDays - presentDays;
+
+  return {
+    totalDays,
+    presentDays,
+    absentDays,
+    attendanceRate: totalDays > 0 ? Number(((presentDays / totalDays) * 100).toFixed(1)) : 0,
+    lastMarkedAt: studentRecords[0]?.date || null,
+  };
+};
+
 // @desc  Get public school portal data
 // @route GET /api/portal
 // @access Public (uses detectSchool middleware)
@@ -259,30 +289,374 @@ exports.getDashboardStats = async (req, res, next) => {
 // @access Private (student)
 exports.getStudentDashboardStats = async (req, res, next) => {
   try {
-    const schoolId = req.user.school._id || req.user.school;
-    const studentId = req.user.studentRecord;
-    
-    // In a mature app, we fetch from Student, Attendance, Result models
+    const schoolId = req.user.schoolId;
+    const studentId = req.user.studentRecordId || req.user.studentRecord?._id;
+
+    if (!studentId) {
+      return res.status(404).json({
+        success: false,
+        error: 'This account is not linked to a student record yet',
+      });
+    }
+
+    const student = await prisma.student.findFirst({
+      where: {
+        id: studentId,
+        schoolId,
+        isActive: true,
+      },
+      include: {
+        class: {
+          include: {
+            classTeacher: true,
+          },
+        },
+        school: {
+          include: {
+            currentSession: {
+              include: { terms: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!student) {
+      return res.status(404).json({ success: false, error: 'Student record not found' });
+    }
+
+    const currentSessionId = student.school.currentSessionId;
+    const currentTerm = student.school.currentTerm;
+
+    const [
+      attendanceRows,
+      feeRows,
+      paymentRows,
+      resultRows,
+      announcements,
+    ] = await Promise.all([
+      prisma.attendance.findMany({
+        where: {
+          schoolId,
+          ...(currentSessionId ? { sessionId: currentSessionId } : {}),
+          ...(currentTerm ? { term: currentTerm } : {}),
+          records: {
+            some: {
+              studentId,
+            },
+          },
+        },
+        include: {
+          records: {
+            where: { studentId },
+            select: { studentId: true, status: true },
+          },
+        },
+        orderBy: { date: 'desc' },
+      }),
+      prisma.fee.findMany({
+        where: {
+          schoolId,
+          classId: student.classId,
+          isActive: true,
+          ...(currentSessionId ? { sessionId: currentSessionId } : {}),
+          ...(currentTerm ? { term: currentTerm } : {}),
+        },
+        include: {
+          session: {
+            include: { terms: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.payment.findMany({
+        where: {
+          schoolId,
+          studentId,
+          ...(currentSessionId ? { sessionId: currentSessionId } : {}),
+        },
+        include: {
+          session: {
+            include: { terms: true },
+          },
+        },
+        orderBy: { paymentDate: 'desc' },
+      }),
+      prisma.result.findMany({
+        where: {
+          schoolId,
+          studentId,
+          ...(currentSessionId ? { sessionId: currentSessionId } : {}),
+          ...(currentTerm ? { term: currentTerm } : {}),
+        },
+        include: {
+          session: {
+            include: { terms: true },
+          },
+          class: true,
+          scores: {
+            include: {
+              subject: true,
+            },
+          },
+        },
+        orderBy: [{ isApproved: 'desc' }, { updatedAt: 'desc' }],
+      }),
+      prisma.announcement.findMany({
+        where: {
+          schoolId,
+          isPublished: true,
+          audience: { in: ['ALL', 'STUDENTS'] },
+        },
+        orderBy: { publishedAt: 'desc' },
+        take: 4,
+      }),
+    ]);
+
+    const attendance = buildStudentAttendanceSummary(attendanceRows, studentId);
+    const expectedFees = feeRows.reduce((sum, fee) => sum + formatCurrency(fee.amount), 0);
+    const paidAmount = paymentRows
+      .filter((payment) => !currentTerm || payment.term === currentTerm)
+      .reduce((sum, payment) => sum + formatCurrency(payment.amount), 0);
+    const outstandingFees = Math.max(expectedFees - paidAmount, 0);
+
+    const latestResult = resultRows[0] || null;
+    const latestApprovedResult = resultRows.find((result) => result.isApproved) || latestResult;
+
     res.status(200).json({
       success: true,
       data: {
-        attendancePercent: 96.5,
-        currentRank: "Top 5%",
-        outstandingFees: 0,
-        announcements: [
-          { title: "Mid-Term Break", date: "Oct 30", preview: "School will be closed..." }
-        ],
-        upcomingAssessments: [
-          { subject: "Mathematics", type: "Mid-term Exam", date: "Nov 5, 2023", time: "09:00 AM", status: "Upcoming", badge: "warning" },
-          { subject: "Physics", type: "Lab Report", date: "Nov 8, 2023", time: "11:30 AM", status: "Pending", badge: "info" }
-        ],
-        schedule: [
-          { id: 1, subject: "Mathematics", teacher: "Mr. Anderson", room: "Room 101", day: "Monday", time: "08:00 AM - 09:30 AM", type: "Lecture", color: "blue" },
-          { id: 2, subject: "Physics", teacher: "Dr. Roberts", room: "Lab 3", day: "Monday", time: "10:00 AM - 11:30 AM", type: "Laboratory", color: "purple" }
-        ]
-      }
+        student: {
+          _id: student.id,
+          firstName: student.firstName,
+          lastName: student.lastName,
+          fullName: `${student.firstName} ${student.lastName}`.trim(),
+          studentId: student.studentId || null,
+          className: student.class?.name || 'Unassigned class',
+          classLevel: student.class?.level || null,
+          status: student.status,
+          admissionDate: student.admissionDate,
+          classTeacher: student.class?.classTeacher
+            ? `${student.class.classTeacher.firstName} ${student.class.classTeacher.lastName}`.trim()
+            : 'Not assigned',
+        },
+        guardian: {
+          name: student.parentName || 'Not recorded',
+          phone: student.parentPhone || '',
+          email: student.parentEmail || '',
+          address: student.parentAddress || '',
+        },
+        schoolContact: {
+          name: student.school.name,
+          phone: student.school.phone || '',
+          email: student.school.email || '',
+          address: student.school.address || '',
+          motto: student.school.motto || '',
+        },
+        currentTerm: toTermLabel(currentTerm),
+        attendance: {
+          ...attendance,
+          trendLabel: attendance.attendanceRate >= 75 ? 'On track' : 'Needs attention',
+        },
+        fees: {
+          expectedAmount: expectedFees,
+          paidAmount,
+          outstandingAmount: outstandingFees,
+          status: outstandingFees > 0 ? 'payment_due' : 'settled',
+          items: feeRows.map((fee) => ({
+            id: fee.id,
+            description: fee.description || 'School Fees',
+            amount: formatCurrency(fee.amount),
+            term: toTermLabel(fee.term),
+            sessionName: fee.session?.name || null,
+          })),
+          recentPayments: paymentRows.slice(0, 4).map((payment) => ({
+            id: payment.id,
+            amount: formatCurrency(payment.amount),
+            paymentDate: payment.paymentDate,
+            paymentMethod: payment.paymentMethod,
+            receiptNumber: payment.receiptNumber,
+            term: toTermLabel(payment.term),
+            sessionName: payment.session?.name || null,
+          })),
+        },
+        performance: {
+          approvedCount: resultRows.filter((result) => result.isApproved).length,
+          pendingCount: resultRows.filter((result) => !result.isApproved).length,
+          latestResultId: latestApprovedResult?.id || null,
+          averageScore: Number(latestApprovedResult?.averageScore || 0),
+          totalScore: Number(latestApprovedResult?.totalScore || 0),
+          position: latestApprovedResult?.position || null,
+          comment: latestApprovedResult?.comment || '',
+          reviewStatus: latestApprovedResult?.reviewStatus || null,
+          sessionName: latestApprovedResult?.session?.name || null,
+          subjectBreakdown: (latestApprovedResult?.scores || [])
+            .slice()
+            .sort((a, b) => (a.subject?.name || '').localeCompare(b.subject?.name || ''))
+            .map((score) => ({
+              subject: score.subject?.name || 'Subject',
+              ca: Number(score.ca || 0),
+              exam: Number(score.exam || 0),
+              total: Number(score.total || 0),
+              grade: score.grade || 'F',
+            })),
+        },
+        announcements: announcements.map((announcement) => ({
+          id: announcement.id,
+          title: announcement.title,
+          message: announcement.message,
+          priority: formatAnnouncementPriority(announcement.priority),
+          publishedAt: announcement.publishedAt,
+        })),
+      },
     });
   } catch (err) { next(err); }
+};
+
+// @desc  Get teacher dashboard stats
+// @route GET /api/portal/teacher/dashboard
+// @access Private (teacher, admin)
+exports.getTeacherDashboardStats = async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const schoolId = req.user.schoolId;
+
+    const [
+      classAssignments,
+      subjectAssignments,
+      announcements,
+      school,
+    ] = await Promise.all([
+      prisma.teacherClassAssignment.findMany({
+        where: { teacherId: userId },
+        include: {
+          class: {
+            include: {
+              students: { where: { isActive: true }, select: { id: true } },
+            },
+          },
+        },
+      }),
+      prisma.teacherSubjectAssignment.findMany({
+        where: { teacherId: userId },
+        include: { subject: true },
+      }),
+      prisma.announcement.findMany({
+        where: {
+          schoolId,
+          isPublished: true,
+          audience: { in: ['ALL', 'STAFF'] },
+        },
+        orderBy: { publishedAt: 'desc' },
+        take: 5,
+      }),
+      prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { currentTerm: true, currentSessionId: true },
+      }),
+    ]);
+
+    const assignedClassIds = classAssignments.map((ca) => ca.classId);
+
+    // Pending results for teacher's classes
+    const pendingResultRows = assignedClassIds.length > 0
+      ? await prisma.result.findMany({
+          where: { schoolId, isApproved: false, classId: { in: assignedClassIds } },
+          select: {
+            classId: true,
+            reviewStatus: true,
+            updatedAt: true,
+            class: { select: { name: true } },
+          },
+        })
+      : [];
+
+    const pendingResultCount = pendingResultRows.length;
+
+    const pendingByClass = Object.values(
+      pendingResultRows.reduce((acc, row) => {
+        if (!acc[row.classId]) {
+          acc[row.classId] = {
+            classId: row.classId,
+            className: row.class?.name || 'Unassigned',
+            total: 0,
+            latestUpdate: row.updatedAt,
+          };
+        }
+        acc[row.classId].total += 1;
+        if (new Date(row.updatedAt) > new Date(acc[row.classId].latestUpdate)) {
+          acc[row.classId].latestUpdate = row.updatedAt;
+        }
+        return acc;
+      }, {})
+    ).sort((a, b) => new Date(b.latestUpdate) - new Date(a.latestUpdate));
+
+    // Today's attendance across assigned classes
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+
+    let attendancePercent = null;
+    if (assignedClassIds.length > 0) {
+      const todayAttendance = await prisma.attendance.findMany({
+        where: {
+          schoolId,
+          classId: { in: assignedClassIds },
+          date: { gte: todayStart, lte: todayEnd },
+        },
+        include: {
+          records: { select: { status: true } },
+        },
+      });
+
+      const allRecords = todayAttendance.flatMap((a) => a.records);
+      if (allRecords.length > 0) {
+        const present = allRecords.filter((r) => r.status === 'PRESENT').length;
+        attendancePercent = Math.round((present / allRecords.length) * 100);
+      }
+    }
+
+    // Build assigned classes list for timetable
+    const myClasses = classAssignments.map((ca) => ({
+      classId: ca.classId,
+      name: ca.class.name,
+      level: ca.class.level,
+      studentCount: ca.class.students?.length || 0,
+    }));
+
+    const mySubjects = subjectAssignments.map((sa) => ({
+      subjectId: sa.subjectId,
+      name: sa.subject.name,
+      code: sa.subject.code,
+    }));
+
+    const formattedAnnouncements = announcements.map((a) => ({
+      id: a.id,
+      title: a.title,
+      message: a.message,
+      priority: a.priority,
+      audience: a.audience,
+      publishedAt: a.publishedAt,
+    }));
+
+    res.status(200).json({
+      success: true,
+      data: {
+        myClassesCount: myClasses.length,
+        mySubjectsCount: mySubjects.length,
+        pendingResultsCount: pendingResultCount,
+        attendancePercent,
+        myClasses,
+        mySubjects,
+        pendingResults: pendingByClass,
+        announcements: formattedAnnouncements,
+        currentTerm: toTermLabel(school?.currentTerm),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
 };
 
 // @desc  Update school profile

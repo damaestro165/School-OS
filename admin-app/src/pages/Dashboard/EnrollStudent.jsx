@@ -30,6 +30,7 @@ export default function EnrollStudent() {
   const [formData, setFormData] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
+  const [createdStudent, setCreatedStudent] = useState(null);
 
   useEffect(() => {
     const loadOptions = async () => {
@@ -91,12 +92,13 @@ export default function EnrollStudent() {
         parentAddress: formData.parentAddress.trim(),
       });
 
+      setCreatedStudent(res.data || null);
+      setFormData(initialForm);
       toast({
         variant: 'success',
         title: 'Student enrolled',
-        description: `${res.data?.firstName || formData.firstName} ${res.data?.lastName || formData.lastName} has been added successfully.`,
+        description: `${res.data?.firstName || formData.firstName} ${res.data?.lastName || formData.lastName} now has portal access credentials ready.`,
       });
-      navigate(`/dashboard/students/${res.data?._id || ''}`);
     } catch (err) {
       const apiErrors = mapApiValidationErrors(err.response?.data);
       if (Object.keys(apiErrors).length > 0) {
@@ -136,6 +138,46 @@ export default function EnrollStudent() {
           <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-medium text-danger-700">
             {submitError}
           </div>
+        ) : null}
+        {createdStudent?.portalAccess ? (
+          <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
+            <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+              <div>
+                <h2 className="text-lg font-heading font-extrabold text-emerald-900">Student portal access created</h2>
+                <p className="mt-1 text-sm text-emerald-800">
+                  Share these credentials with the student or parent. The login stays inside this school&apos;s portal.
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={() => navigate(`/dashboard/students/${createdStudent._id}`)}>
+                  Open Profile
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setCreatedStudent(null);
+                    setSubmitError('');
+                  }}
+                >
+                  Enroll Another
+                </Button>
+              </div>
+            </div>
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-xl bg-white p-4 shadow-sm">
+                <p className="text-xs uppercase tracking-wide text-slate-400">Student ID / Login</p>
+                <p className="mt-1 text-base font-bold text-slate-900">{createdStudent.portalAccess.loginIdentifier}</p>
+              </div>
+              <div className="rounded-xl bg-white p-4 shadow-sm">
+                <p className="text-xs uppercase tracking-wide text-slate-400">Temporary Password</p>
+                <p className="mt-1 text-base font-bold text-slate-900">{createdStudent.portalAccess.temporaryPassword}</p>
+              </div>
+              <div className="rounded-xl bg-white p-4 shadow-sm">
+                <p className="text-xs uppercase tracking-wide text-slate-400">Guardian Reference</p>
+                <p className="mt-1 text-base font-bold text-slate-900">{createdStudent.parentName || 'Student / Parent account'}</p>
+              </div>
+            </div>
+          </section>
         ) : null}
         <section className="card p-6">
           <h2 className="mb-4 flex items-center gap-2 text-base font-heading font-bold text-slate-800">

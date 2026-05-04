@@ -30,8 +30,15 @@ const allowedClassLevels = ['Nursery', 'Primary', 'Junior Secondary', 'Senior Se
 
 const authValidators = {
   login: [
-    body('email').trim().isEmail().withMessage('Email must be a valid email address').normalizeEmail(),
+    body('identifier').optional({ values: 'falsy' }).trim(),
+    body('email').optional({ values: 'falsy' }).trim(),
     body('password').isString().trim().notEmpty().withMessage('Password is required'),
+    body().custom((value) => {
+      if (!value?.identifier && !value?.email) {
+        throw new Error('Email or student ID is required');
+      }
+      return true;
+    }),
   ],
   changePassword: [
     body('currentPassword').isString().trim().notEmpty().withMessage('Current password is required'),

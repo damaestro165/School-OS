@@ -1,8 +1,8 @@
 import api from './api';
 
 export const authService = {
-  login: async (email, password, schoolHint) => {
-    const payload = { email, password };
+  login: async (identifier, password, schoolHint) => {
+    const payload = { identifier, password };
     if (schoolHint) payload.schoolHint = schoolHint;
     const res = await api.post('/auth/login', payload);
     return res.data;
@@ -54,6 +54,10 @@ export const studentService = {
     const res = await api.post(`/students/${id}/photo`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return res.data;
+  },
+  resetPortalAccess: async (id) => {
+    const res = await api.post(`/students/${id}/portal-access/reset`);
     return res.data;
   },
 };
@@ -126,4 +130,5 @@ export const settingsService = {
 
 export const portalService = {
   getStudentDashboard: async () => { const res = await api.get('/portal/student/dashboard'); return res.data; },
+  getTeacherDashboard: async () => { const res = await api.get('/portal/teacher/dashboard'); return res.data; },
 };

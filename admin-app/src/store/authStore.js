@@ -13,6 +13,12 @@ const useAuthStore = create(
         localStorage.setItem('schoolos_token', token);
       },
 
+      updateUser: (user) =>
+        set((state) => ({
+          user,
+          school: user?.school || state.school,
+        })),
+
       updateSchool: (school) => set({ school }),
 
       logout: () => {

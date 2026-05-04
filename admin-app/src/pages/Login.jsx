@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Mail, School } from 'lucide-react';
+import { Lock, School, User2 } from 'lucide-react';
 import Input from '../components/common/Input';
 import Button from '../components/common/Button';
 import { authService } from '../services';
 import { toast } from '../hooks/use-toast';
 import useAuthStore from '../store/authStore';
-import { extractApiErrorMessage, isValidEmail, mapApiValidationErrors } from '../utils/validation';
+import { extractApiErrorMessage, mapApiValidationErrors } from '../utils/validation';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [schoolHint, setSchoolHint] = useState('');
   const [error, setError] = useState('');
@@ -24,8 +24,7 @@ export default function Login() {
     setErrors({});
 
     const nextErrors = {};
-    if (!email) nextErrors.email = 'Email is required';
-    else if (!isValidEmail(email)) nextErrors.email = 'Invalid email format';
+    if (!identifier.trim()) nextErrors.identifier = 'Email or student ID is required';
     if (!password) nextErrors.password = 'Password is required';
 
     if (Object.keys(nextErrors).length > 0) {
@@ -36,7 +35,7 @@ export default function Login() {
     setErrors({});
     setLoading(true);
     try {
-      const response = await authService.login(email, password, schoolHint);
+      const response = await authService.login(identifier.trim(), password, schoolHint);
       setAuth(response.data.user, response.token);
       toast({
         variant: 'success',
@@ -81,17 +80,18 @@ export default function Login() {
             ) : null}
 
             <Input
-              label="Email Address"
-              type="email"
-              placeholder="you@school.com"
-              icon={Mail}
-              error={errors.email}
-              value={email}
+              label="Email or Student ID"
+              type="text"
+              placeholder="you@school.com or STU00001"
+              icon={User2}
+              error={errors.identifier}
+              value={identifier}
               onChange={(event) => {
-                setEmail(event.target.value);
-                if (errors.email) setErrors({ ...errors, email: null });
+                setIdentifier(event.target.value);
+                if (errors.identifier) setErrors({ ...errors, identifier: null });
               }}
               required
+              helpText="Teachers and staff sign in with email. Students sign in with their student ID."
             />
 
             <Input
@@ -141,7 +141,7 @@ export default function Login() {
           </div>
         </div>
 
-        <p className="mt-6 text-center text-xs text-slate-400">School OS Platform • Version 2.5.0</p>
+        <p className="mt-6 text-center text-xs text-slate-400">School OS Platform | Version 2.5.0</p>
       </div>
     </div>
   );

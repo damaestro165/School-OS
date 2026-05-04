@@ -412,6 +412,7 @@ const serializeResult = (result) => {
 
 const serializeUser = (user) => {
   if (!user) return null;
+  const resolvedStudentRecordId = user.studentRecord?.id || user.studentRecordId || null;
   return {
     _id: user.id,
     firstName: user.firstName,
@@ -442,7 +443,7 @@ const serializeUser = (user) => {
           uploadedAt: item.uploadedAt,
         }))
       : [],
-    studentRecord: user.studentRecord ? { _id: user.studentRecord.id } : (user.studentRecordId || null),
+    studentRecord: resolvedStudentRecordId ? { _id: resolvedStudentRecordId } : null,
     isActive: user.isActive,
     school: user.school ? serializeSchool(user.school) : null,
     subjects: Array.isArray(user.subjectLinks)

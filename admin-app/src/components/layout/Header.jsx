@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, Search, School } from 'lucide-react';
+import { Bell, Menu, Search, School } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import { Input } from '../ui/input';
 import {
@@ -17,8 +17,12 @@ export default function Header() {
   const [searchTerm, setSearchTerm] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [classes, setClasses] = useState([]);
-  // We'll default to admin for visual testing if role isn't set
   const isAdmin = user?.role === 'admin' || !user?.role;
+  const isTeacher = user?.role === 'teacher';
+  const isStudent = user?.role === 'student';
+  const studentRecordPath = user?.studentRecord?._id
+    ? `/dashboard/students/${user.studentRecord._id}`
+    : '/dashboard';
 
   const adminLinks = [
     { label: 'Dashboard', path: '/dashboard' },
@@ -30,61 +34,105 @@ export default function Header() {
     { label: 'Settings', path: '/dashboard/settings' },
   ];
 
-  const studentLinks = [
+  const teacherLinks = [
     { label: 'Dashboard', path: '/dashboard' },
-    { label: 'Courses', path: '/dashboard/courses' },
-    { label: 'Assignments', path: '/dashboard/assignments' },
-    { label: 'Grades', path: '/dashboard/grades' },
-    { label: 'Schedule', path: '/dashboard/schedule' },
+    { label: 'My Classes', path: '/dashboard/attendance' },
+    { label: 'Results', path: '/dashboard/results-review' },
+    { label: 'Announcements', path: '/dashboard/announcements' },
   ];
 
-  const navLinks = isAdmin ? adminLinks : studentLinks;
+  const studentLinks = [
+    { label: 'Dashboard', path: '/dashboard' },
+    { label: 'My Record', path: studentRecordPath },
+    { label: 'Schedule', path: '/dashboard/schedule' },
+    { label: 'Announcements', path: '/dashboard/announcements' },
+  ];
+
+  const navLinks = isAdmin ? adminLinks : isTeacher ? teacherLinks : studentLinks;
+  const searchableItems = useMemo(
+    () => [
+      ...navLinks.map((link) => ({ label: link.label, path: link.path, type: 'Page' })),
+      ...(isAdmin
+        ? classes.map((item) => ({ label: item.name, path: '/dashboard/academics', type: 'Class' }))
+        : []),
+    ],
+    [navLinks, classes, isAdmin]
+  );
 
   useEffect(() => {
-    if (!isAdmin) return;
-
     const loadHeaderData = async () => {
       try {
-        const [announcementsRes, dashboardRes, settingsRes] = await Promise.all([
-          announcementService.getAll({ limit: 4 }),
-          settingsService.getDashboardStats(),
-          settingsService.getSettings(),
-        ]);
+        const audience = isTeacher ? 'staff' : isStudent ? 'students' : undefined;
+        const announcementItems = [];
+        const classesList = [];
 
-        const announcementItems = (announcementsRes.data || []).slice(0, 3).map((item) => ({
+        const announcementsRes = await announcementService.getAll({
+          limit: 4,
+          ...(audience ? { audience } : {}),
+        });
+
+        announcementItems.push(
+          ...(announcementsRes.data || []).slice(0, 3).map((item) => ({
           id: item._id,
           title: item.title,
           note: item.audience === 'all' ? 'Announcement' : `Audience: ${item.audience}`,
-        }));
-        const queueItem = dashboardRes.data?.pendingResults?.count
-          ? [{
-              id: 'pending-results',
-              title: `${dashboardRes.data.pendingResults.count} pending result approvals`,
-              note: 'Admin action required',
-            }]
-          : [];
+        }))
+        );
 
-        setNotifications([...queueItem, ...announcementItems]);
-        setClasses(settingsRes.data?.classes || []);
+        if (isAdmin) {
+          const [dashboardRes, settingsRes] = await Promise.all([
+            settingsService.getDashboardStats(),
+            settingsService.getSettings(),
+          ]);
+
+          const queueItem = dashboardRes.data?.pendingResults?.count
+            ? [{
+                id: 'pending-results',
+                title: `${dashboardRes.data.pendingResults.count} pending result approvals`,
+                note: 'Admin action required',
+              }]
+            : [];
+
+          announcementItems.unshift(...queueItem);
+          classesList.push(...(settingsRes.data?.classes || []));
+        }
+
+        setNotifications(announcementItems);
+        setClasses(classesList);
       } catch (_err) {
         setNotifications([]);
+        setClasses([]);
       }
     };
 
     loadHeaderData();
-  }, [isAdmin]);
+  }, [isAdmin, isTeacher, isStudent]);
 
   const searchResults = useMemo(() => {
     if (!searchTerm.trim()) return [];
     const query = searchTerm.toLowerCase();
 
-    const items = [
-      ...adminLinks.map((link) => ({ label: link.label, path: link.path, type: 'Page' })),
-      ...classes.map((item) => ({ label: item.name, path: '/dashboard/academics', type: 'Class' })),
-    ];
+    return searchableItems.filter((item) => item.label.toLowerCase().includes(query)).slice(0, 6);
+  }, [searchTerm, searchableItems]);
 
-    return items.filter((item) => item.label.toLowerCase().includes(query)).slice(0, 6);
-  }, [searchTerm, classes]);
+  const profileActions = isAdmin
+    ? [
+        { label: 'Account Security', onClick: () => navigate('/dashboard/account-security') },
+        { label: 'School Settings', onClick: () => navigate('/dashboard/settings') },
+        { label: 'Announcements', onClick: () => navigate('/dashboard/announcements') },
+      ]
+    : isTeacher
+      ? [
+          { label: 'Account Security', onClick: () => navigate('/dashboard/account-security') },
+          { label: 'Dashboard', onClick: () => navigate('/dashboard') },
+          { label: 'Announcements', onClick: () => navigate('/dashboard/announcements') },
+        ]
+      : [
+          { label: 'Account Security', onClick: () => navigate('/dashboard/account-security') },
+          { label: 'Dashboard', onClick: () => navigate('/dashboard') },
+          { label: 'My Record', onClick: () => navigate(studentRecordPath) },
+          { label: 'Announcements', onClick: () => navigate('/dashboard/announcements') },
+        ];
 
   return (
     <header className="bg-white border-b border-border sticky top-0 z-20">
@@ -130,7 +178,7 @@ export default function Header() {
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="text"
-                placeholder="Search students, staff, files..."
+                placeholder={isAdmin ? 'Search students, staff, files...' : 'Search pages...'}
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 className="pl-9 bg-slate-50 border-transparent focus-visible:ring-primary focus-visible:border-primary rounded-full h-9"
@@ -151,8 +199,27 @@ export default function Header() {
                     </button>
                   ))}
                 </div>
+              ) : searchTerm.trim() ? (
+                <div className="absolute left-0 right-0 top-11 z-30 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-lg">
+                  No matches found.
+                </div>
               ) : null}
             </div>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="rounded-full p-2 text-slate-500 transition-colors hover:bg-slate-100 md:hidden">
+                  <Menu size={20} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 md:hidden">
+                {navLinks.map((link) => (
+                  <DropdownMenuItem key={link.label} onClick={() => navigate(link.path)}>
+                    {link.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {/* Notifications */}
             <DropdownMenu>
@@ -179,7 +246,7 @@ export default function Header() {
             </DropdownMenu>
 
             {/* Vertical divider */}
-            <div className="h-8 w-px bg-border mx-2" />
+            <div className="mx-2 hidden h-8 w-px bg-border sm:block" />
 
             {/* Profile */}
             <DropdownMenu>
@@ -187,10 +254,10 @@ export default function Header() {
                 <button className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-slate-50">
                   <div className="hidden sm:block text-right">
                     <p className="text-sm font-bold text-slate-800">
-                      {user?.firstName ? `${user.firstName} ${user.lastName}` : 'Principal Skinner'}
+                      {user?.firstName ? `${user.firstName} ${user.lastName}` : 'School OS Account'}
                     </p>
                     <p className="text-xs text-slate-500 font-medium mt-0.5">
-                      {user?.role === 'admin' ? 'Administrator' : 'Administrator'}
+                      {user?.role === 'admin' ? 'Administrator' : user?.role === 'teacher' ? 'Teacher' : 'Student / Parent'}
                     </p>
                   </div>
                   <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 text-sm font-bold overflow-hidden border border-border">
@@ -203,8 +270,11 @@ export default function Header() {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onClick={() => navigate('/dashboard/settings')}>School Settings</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/dashboard/announcements')}>Announcements</DropdownMenuItem>
+                {profileActions.map((action) => (
+                  <DropdownMenuItem key={action.label} onClick={action.onClick}>
+                    {action.label}
+                  </DropdownMenuItem>
+                ))}
                 <DropdownMenuItem
                   onClick={() => {
                     logout();

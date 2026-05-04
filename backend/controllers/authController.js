@@ -18,6 +18,7 @@ const authUserInclude = {
   subjectLinks: {
     include: { subject: true },
   },
+  studentRecord: true,
   assignedClassLinks: {
     include: {
       class: {
@@ -26,6 +27,8 @@ const authUserInclude = {
     },
   },
 };
+
+const TEMP_PASSWORD_PERMISSION = 'must_change_password';
 
 const sendTokenResponse = (user, statusCode, res) => {
   const token = signJwt(user);
@@ -40,13 +43,15 @@ const sendTokenResponse = (user, statusCode, res) => {
 
 exports.login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { identifier, email, password } = req.body;
+    const rawIdentifier = String(identifier || email || '').trim();
 
-    if (!email || !password) {
-      return res.status(400).json({ success: false, error: 'Please provide email and password' });
+    if (!rawIdentifier || !password) {
+      return res.status(400).json({ success: false, error: 'Please provide your email or student ID and password' });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedIdentifier = rawIdentifier.toLowerCase();
+    const normalizedStudentId = rawIdentifier.toUpperCase();
     const resolvedSchool = await resolveSchool(req);
     let user = null;
 
@@ -54,13 +59,21 @@ exports.login = async (req, res, next) => {
       user = await prisma.user.findFirst({
         where: {
           schoolId: resolvedSchool.id,
-          email: normalizedEmail,
+          OR: [
+            { email: normalizedIdentifier },
+            { studentRecord: { studentId: normalizedStudentId } },
+          ],
         },
         include: authUserInclude,
       });
     } else {
       const matches = await prisma.user.findMany({
-        where: { email: normalizedEmail },
+        where: {
+          OR: [
+            { email: normalizedIdentifier },
+            { studentRecord: { studentId: normalizedStudentId } },
+          ],
+        },
         include: authUserInclude,
         take: 2,
       });
@@ -136,12 +149,22 @@ exports.changePassword = async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'Current password is incorrect' });
     }
 
-    await prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash: await hashPassword(newPassword) },
+      data: {
+        passwordHash: await hashPassword(newPassword),
+        permissions: (user.permissions || []).filter((permission) => permission !== TEMP_PASSWORD_PERMISSION),
+      },
+      include: authUserInclude,
     });
 
-    res.status(200).json({ success: true, message: 'Password changed successfully' });
+    res.status(200).json({
+      success: true,
+      message: 'Password changed successfully',
+      data: {
+        user: serializeUser(updatedUser),
+      },
+    });
   } catch (err) {
     next(err);
   }
