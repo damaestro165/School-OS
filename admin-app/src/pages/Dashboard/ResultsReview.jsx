@@ -35,6 +35,7 @@ function TeacherScoreSheets() {
   const [existingResults, setExistingResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState('');
+  const [bulkSaving, setBulkSaving] = useState(false);
   const [filters, setFilters] = useState({ classId: '', session: '', term: 'First Term', subjectId: '' });
   const [scores, setScores] = useState({});
 
@@ -115,6 +116,8 @@ function TeacherScoreSheets() {
     setScores((current) => ({ ...current, [studentId]: { ...(current[studentId] || {}), [key]: value } }));
   };
 
+  const getStudentResult = (studentId) => existingResults.find((item) => item.student?._id === studentId);
+
   const saveStudentScore = async (student) => {
     const score = scores[student._id] || {};
     try {
@@ -147,13 +150,44 @@ function TeacherScoreSheets() {
     }
   };
 
+  const saveAllScores = async () => {
+    try {
+      setBulkSaving(true);
+      const rowsToSave = classStudents.filter((student) => {
+        const score = scores[student._id] || {};
+        return score.ca !== '' || score.exam !== '';
+      });
+      await Promise.all(rowsToSave.map((student) => {
+        const score = scores[student._id] || {};
+        return resultService.saveResult({
+          student: student._id,
+          session: filters.session,
+          term: filters.term,
+          classId: filters.classId,
+          comment: score.comment || '',
+          scores: [{ subject: filters.subjectId, ca: Number(score.ca || 0), exam: Number(score.exam || 0) }],
+        });
+      }));
+      toast({ variant: 'success', title: 'Scores saved', description: `${rowsToSave.length} score row(s) were submitted for review.` });
+      const res = await resultService.getClassResults(filters.classId, { session: filters.session, term: filters.term });
+      setExistingResults(res.data || []);
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Bulk save failed', description: err.response?.data?.error || 'Some scores could not be submitted.' });
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   if (loading) return <div className="p-10 text-center text-slate-500">Loading score sheets...</div>;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div>
-        <h1 className="text-3xl font-heading font-extrabold text-slate-900">Score Sheets & Results</h1>
-        <p className="mt-1 text-base text-slate-500">Enter scores for your assigned subject and class.</p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-heading font-extrabold text-slate-900">Score Sheets & Results</h1>
+          <p className="mt-1 text-base text-slate-500">Enter scores for your assigned subject and class.</p>
+        </div>
+        <Button icon={Save} loading={bulkSaving} onClick={saveAllScores}>Save All Scores</Button>
       </div>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -189,12 +223,14 @@ function TeacherScoreSheets() {
                 <th className="px-4 py-3">Exam / 60</th>
                 <th className="px-4 py-3">Total</th>
                 <th className="px-4 py-3">Comment</th>
+                <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {classStudents.length > 0 ? classStudents.map((student) => {
                 const score = scores[student._id] || {};
+                const result = getStudentResult(student._id);
                 const total = Number(score.ca || 0) + Number(score.exam || 0);
                 return (
                   <tr key={student._id}>
@@ -206,11 +242,17 @@ function TeacherScoreSheets() {
                     <td className="px-4 py-3"><input type="number" min="0" max="60" value={score.exam} onChange={(e) => updateScore(student._id, 'exam', e.target.value)} className="w-24 rounded-lg border border-slate-200 px-3 py-2" /></td>
                     <td className="px-4 py-3 font-bold text-slate-900">{total}</td>
                     <td className="px-4 py-3"><input value={score.comment} onChange={(e) => updateScore(student._id, 'comment', e.target.value)} className="w-56 rounded-lg border border-slate-200 px-3 py-2" placeholder="Optional" /></td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${result?.reviewStatus === 'approved' ? 'bg-emerald-100 text-emerald-700' : result?.reviewStatus === 'revision_requested' ? 'bg-amber-100 text-amber-700' : result ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'}`}>
+                        {(result?.reviewStatus || 'not submitted').replace('_', ' ')}
+                      </span>
+                      {result?.reviewNote ? <p className="mt-2 max-w-xs text-xs text-amber-700">{result.reviewNote}</p> : null}
+                    </td>
                     <td className="px-4 py-3"><Button icon={Save} loading={savingId === student._id} onClick={() => saveStudentScore(student)}>Save</Button></td>
                   </tr>
                 );
               }) : (
-                <tr><td colSpan="6" className="px-4 py-10 text-center text-slate-500">No active students found for this class.</td></tr>
+                <tr><td colSpan="7" className="px-4 py-10 text-center text-slate-500">No active students found for this class.</td></tr>
               )}
             </tbody>
           </table>
@@ -629,7 +671,7 @@ function AdminResultsReview() {
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Result Details</h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  {detailResult.student?.firstName} {detailResult.student?.lastName} • {detailResult.class?.name || 'Class not set'}
+                  {detailResult.student?.firstName} {detailResult.student?.lastName} - {detailResult.class?.name || 'Class not set'}
                 </p>
               </div>
               <button onClick={() => setDetailResult(null)} className="rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100">Close</button>

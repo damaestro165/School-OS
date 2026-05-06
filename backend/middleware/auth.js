@@ -2,6 +2,71 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../db/prisma');
 const { serializeUser } = require('../utils/prismaAdapters');
 
+const authUserLiteSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  phone: true,
+  avatar: true,
+  role: true,
+  status: true,
+  isActive: true,
+};
+
+const authUserSelect = {
+  ...authUserLiteSelect,
+  schoolId: true,
+  permissions: true,
+  studentRecordId: true,
+  emergencyContactName: true,
+  emergencyContactRole: true,
+  emergencyContactPhone: true,
+  createdAt: true,
+  updatedAt: true,
+  school: {
+    select: {
+      id: true,
+      name: true,
+      subdomain: true,
+      customDomain: true,
+      customDomainVerified: true,
+      customDomainVerifiedAt: true,
+      domainStatus: true,
+      logo: true,
+      primaryColor: true,
+      secondaryColor: true,
+      motto: true,
+      address: true,
+      phone: true,
+      email: true,
+      aboutUs: true,
+      currentSessionId: true,
+      currentTerm: true,
+      totalStudents: true,
+      totalTeachers: true,
+      isActive: true,
+      setupComplete: true,
+      createdAt: true,
+      updatedAt: true,
+      currentSession: {
+        include: { terms: true },
+      },
+    },
+  },
+  subjectLinks: {
+    include: { subject: true },
+  },
+  studentRecord: true,
+  assignedClassLinks: {
+    include: {
+      class: {
+        include: { classTeacher: { select: authUserLiteSelect } },
+      },
+    },
+  },
+};
+
 exports.protect = async (req, res, next) => {
   let token;
 
@@ -18,26 +83,7 @@ exports.protect = async (req, res, next) => {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
-      include: {
-        school: {
-          include: {
-            currentSession: {
-              include: { terms: true },
-            },
-          },
-        },
-        subjectLinks: {
-          include: { subject: true },
-        },
-        studentRecord: true,
-        assignedClassLinks: {
-          include: {
-            class: {
-              include: { classTeacher: true },
-            },
-          },
-        },
-      },
+      select: authUserSelect,
     });
 
     if (!user || !user.isActive) {

@@ -7,9 +7,54 @@ const {
 } = require('../utils/prismaAdapters');
 const { resolveSchool } = require('../middleware/detectSchool');
 
-const authUserInclude = {
+const authUserLiteSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  phone: true,
+  avatar: true,
+  role: true,
+  status: true,
+  isActive: true,
+};
+
+const authUserSelect = {
+  ...authUserLiteSelect,
+  schoolId: true,
+  passwordHash: true,
+  permissions: true,
+  studentRecordId: true,
+  emergencyContactName: true,
+  emergencyContactRole: true,
+  emergencyContactPhone: true,
+  createdAt: true,
+  updatedAt: true,
   school: {
-    include: {
+    select: {
+      id: true,
+      name: true,
+      subdomain: true,
+      customDomain: true,
+      customDomainVerified: true,
+      customDomainVerifiedAt: true,
+      domainStatus: true,
+      logo: true,
+      primaryColor: true,
+      secondaryColor: true,
+      motto: true,
+      address: true,
+      phone: true,
+      email: true,
+      aboutUs: true,
+      currentSessionId: true,
+      currentTerm: true,
+      totalStudents: true,
+      totalTeachers: true,
+      isActive: true,
+      setupComplete: true,
+      createdAt: true,
+      updatedAt: true,
       currentSession: {
         include: { terms: true },
       },
@@ -22,7 +67,7 @@ const authUserInclude = {
   assignedClassLinks: {
     include: {
       class: {
-        include: { classTeacher: true },
+        include: { classTeacher: { select: authUserLiteSelect } },
       },
     },
   },
@@ -64,7 +109,7 @@ exports.login = async (req, res, next) => {
             { studentRecord: { studentId: normalizedStudentId } },
           ],
         },
-        include: authUserInclude,
+        select: authUserSelect,
       });
     } else {
       const matches = await prisma.user.findMany({
@@ -74,7 +119,7 @@ exports.login = async (req, res, next) => {
             { studentRecord: { studentId: normalizedStudentId } },
           ],
         },
-        include: authUserInclude,
+        select: authUserSelect,
         take: 2,
       });
 
@@ -111,7 +156,7 @@ exports.getMe = async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.id },
-      include: authUserInclude,
+      select: authUserSelect,
     });
 
     if (!user) {
@@ -155,7 +200,7 @@ exports.changePassword = async (req, res, next) => {
         passwordHash: await hashPassword(newPassword),
         permissions: (user.permissions || []).filter((permission) => permission !== TEMP_PASSWORD_PERMISSION),
       },
-      include: authUserInclude,
+      select: authUserSelect,
     });
 
     res.status(200).json({

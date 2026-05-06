@@ -27,6 +27,7 @@ export default function AttendanceManagement() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [records, setRecords] = useState([]);
   const [history, setHistory] = useState([]);
+  const [summary, setSummary] = useState({ present: 0, absent: 0, total: 0, averageAttendance: 0, classes: [] });
 
   // For teachers, only show classes they are class teacher of
   const availableClasses = useMemo(() => {
@@ -71,6 +72,15 @@ export default function AttendanceManagement() {
     }
   };
 
+  const loadSummary = async (sessionId, termValue, classId) => {
+    const res = await attendanceService.getSummary({
+      session: sessionId || undefined,
+      term: termValue || undefined,
+      classId: classId || undefined,
+    });
+    setSummary(res.data || { present: 0, absent: 0, total: 0, averageAttendance: 0, classes: [] });
+  };
+
   useEffect(() => {
     const bootstrap = async () => {
       try {
@@ -95,6 +105,7 @@ export default function AttendanceManagement() {
         setSelectedClass(defaultClass);
         setSelectedSession(defaultSession);
         setSelectedTerm(defaultTerm);
+        await loadSummary(defaultSession, defaultTerm, defaultClass);
       } catch (err) {
         toast({
           variant: 'destructive',
@@ -123,6 +134,7 @@ export default function AttendanceManagement() {
         description: err.response?.data?.error || 'Attendance history could not be loaded for the selected class.',
       });
     });
+    loadSummary(selectedSession, selectedTerm, selectedClass).catch(() => {});
   }, [selectedClass, selectedSession, selectedTerm, selectedDate, students]);
 
   const updateStatus = (studentId, status) => {
@@ -149,6 +161,7 @@ export default function AttendanceManagement() {
         description: 'The attendance register has been updated successfully.',
       });
       await loadAttendanceHistory(selectedClass, selectedSession, selectedTerm, selectedDate, activeStudents);
+      await loadSummary(selectedSession, selectedTerm, selectedClass);
     } catch (err) {
       toast({
         variant: 'destructive',
@@ -200,6 +213,34 @@ export default function AttendanceManagement() {
         <div className="stat-card"><div className="rounded-xl bg-red-100 p-3 text-red-600"><XCircle size={20} /></div><div><p className="text-xs text-slate-500">Absent</p><p className="text-2xl font-bold text-slate-900">{absentCount}</p></div></div>
         <div className="stat-card"><div className="rounded-xl bg-violet-100 p-3 text-violet-600"><CalendarCheck2 size={20} /></div><div><p className="text-xs text-slate-500">Attendance Rate</p><p className="text-2xl font-bold text-slate-900">{attendanceRate}%</p></div></div>
       </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-heading font-extrabold text-slate-900">Attendance Summary</h2>
+            <p className="mt-1 text-sm text-slate-500">Term-level summary for the selected class and filters.</p>
+          </div>
+          <Badge variant="primary">{summary.averageAttendance || 0}% average</Badge>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-xl bg-emerald-50 p-4"><p className="text-xs text-emerald-700">Present Marks</p><p className="text-2xl font-bold text-emerald-900">{summary.present || 0}</p></div>
+          <div className="rounded-xl bg-red-50 p-4"><p className="text-xs text-red-700">Absent Marks</p><p className="text-2xl font-bold text-red-900">{summary.absent || 0}</p></div>
+          <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Total Marks</p><p className="text-2xl font-bold text-slate-900">{summary.total || 0}</p></div>
+        </div>
+        {summary.classes?.length > 0 ? (
+          <div className="mt-5 grid gap-3 md:grid-cols-2">
+            {summary.classes.map((item) => (
+              <div key={item.classId} className="rounded-xl border border-slate-200 px-4 py-3 text-sm">
+                <div className="flex items-center justify-between">
+                  <p className="font-semibold text-slate-900">{item.className}</p>
+                  <span className="font-bold text-blue-600">{item.attendanceRate}%</span>
+                </div>
+                <p className="mt-1 text-slate-500">{item.daysMarked} day(s) marked - {item.present} present / {item.absent} absent</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <section className="card p-6">

@@ -283,6 +283,11 @@ const settingsValidators = {
     body('name').trim().notEmpty().withMessage('Subject name is required'),
     body('code').optional({ values: 'falsy' }).trim().isLength({ max: 20 }).withMessage('Subject code must be 20 characters or fewer'),
   ],
+  createDepartment: [
+    body('name').trim().notEmpty().withMessage('Department name is required'),
+    body('category').optional({ values: 'falsy' }).trim().isLength({ max: 60 }).withMessage('Department category must be 60 characters or fewer'),
+    body('description').optional({ values: 'falsy' }).trim().isLength({ max: 240 }).withMessage('Department description must be 240 characters or fewer'),
+  ],
   idParam,
 };
 

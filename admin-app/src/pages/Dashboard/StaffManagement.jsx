@@ -11,6 +11,12 @@ import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErr
 
 const STAFF_DEPARTMENTS = ['Teaching', 'Administration', 'Bursary', 'Transport', 'Health', 'Security', 'Operations'];
 const STAFF_CATEGORIES = ['teacher', 'administrator', 'accountant', 'support'];
+const CATEGORY_PERMISSIONS = {
+  teacher: ['attendance.mark', 'results.enter', 'announcements.read'],
+  administrator: ['staff.manage', 'academics.manage', 'announcements.manage', 'reports.view'],
+  accountant: ['fees.manage', 'payments.record', 'reports.finance'],
+  support: ['announcements.read'],
+};
 
 function getInitials(staff) {
   return `${staff?.firstName?.[0] || ''}${staff?.lastName?.[0] || ''}`.trim() || 'T';
@@ -34,7 +40,8 @@ export default function StaffManagement() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [staffData, setStaffData] = useState([]);
-  const [academicOptions, setAcademicOptions] = useState({ classes: [], subjects: [] });
+  const [academicOptions, setAcademicOptions] = useState({ classes: [], subjects: [], departments: [] });
+  const [newDepartment, setNewDepartment] = useState({ name: '', category: 'support', description: '' });
   const [loading, setLoading] = useState(true);
   const [filterDept, setFilterDept] = useState('All Departments');
   const [filterSubject, setFilterSubject] = useState('All Subjects');
@@ -75,6 +82,7 @@ export default function StaffManagement() {
         setAcademicOptions({
           classes: settingsRes.data?.classes || [],
           subjects: settingsRes.data?.subjects || [],
+          departments: settingsRes.data?.departments || [],
         });
       } catch (err) {
         console.error('Failed to load staff:', err);
@@ -92,8 +100,12 @@ export default function StaffManagement() {
   }, []);
 
   const departmentOptions = useMemo(() => {
-    return Array.from(new Set([...STAFF_DEPARTMENTS, ...staffData.map((staff) => staff.department).filter(Boolean)])).sort();
-  }, [staffData]);
+    return Array.from(new Set([
+      ...STAFF_DEPARTMENTS,
+      ...(academicOptions.departments || []).map((item) => item.name),
+      ...staffData.map((staff) => staff.department).filter(Boolean),
+    ])).sort();
+  }, [academicOptions.departments, staffData]);
 
   const subjectOptions = useMemo(() => {
     return Array.from(new Set(staffData.flatMap((staff) => (staff.subjects || []).map((subject) => subject.name)).filter(Boolean))).sort();
@@ -173,6 +185,23 @@ export default function StaffManagement() {
       permissions: staff.permissions || [],
     });
     setIsModalOpen(true);
+  };
+
+  const handleCreateDepartment = async (event) => {
+    event.preventDefault();
+    if (!newDepartment.name.trim()) return;
+    try {
+      const res = await settingsService.createDepartment({
+        name: newDepartment.name.trim(),
+        category: newDepartment.category,
+        description: newDepartment.description.trim(),
+      });
+      setAcademicOptions((current) => ({ ...current, departments: [...(current.departments || []), res.data] }));
+      setNewDepartment({ name: '', category: 'support', description: '' });
+      toast({ variant: 'success', title: 'Department created', description: `${res.data.name} is now available for staff assignment.` });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Department failed', description: err.response?.data?.error || 'Department could not be created.' });
+    }
   };
 
   const handleSaveProfile = async (event) => {
@@ -412,6 +441,26 @@ export default function StaffManagement() {
               </div>
             </div>
           </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="mb-4 font-bold text-slate-800">Departments</h3>
+            <form onSubmit={handleCreateDepartment} className="space-y-3">
+              <input value={newDepartment.name} onChange={(e) => setNewDepartment({ ...newDepartment, name: e.target.value })} placeholder="Department name" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+              <select value={newDepartment.category} onChange={(e) => setNewDepartment({ ...newDepartment, category: e.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                {STAFF_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+              <input value={newDepartment.description} onChange={(e) => setNewDepartment({ ...newDepartment, description: e.target.value })} placeholder="Description" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+              <Button type="submit" variant="outline" className="w-full">Add Department</Button>
+            </form>
+            <div className="mt-4 space-y-2">
+              {(academicOptions.departments || []).slice(0, 6).map((dept) => (
+                <div key={dept._id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                  <p className="font-semibold text-slate-800">{dept.name}</p>
+                  <p className="text-xs capitalize text-slate-500">{dept.category}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-9">
@@ -526,6 +575,7 @@ export default function StaffManagement() {
         classOptions={academicOptions.classes}
         departmentOptions={departmentOptions}
         categoryOptions={STAFF_CATEGORIES}
+        permissionPresets={CATEGORY_PERMISSIONS}
       />
     </div>
   );

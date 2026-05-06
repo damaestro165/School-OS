@@ -167,3 +167,67 @@ exports.getStudentAttendance = async (req, res, next) => {
     });
   } catch (err) { next(err); }
 };
+
+exports.getAttendanceSummary = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { session, term, classId } = req.query;
+
+    const where = {
+      schoolId,
+      ...(session ? { sessionId: session } : {}),
+      ...(term ? { term: toTermEnum(term) } : {}),
+      ...(classId ? { classId } : {}),
+    };
+
+    if (req.user.role === 'teacher') {
+      where.class = { classTeacherId: req.user.id };
+    }
+
+    const rows = await prisma.attendance.findMany({
+      where,
+      include: {
+        class: { include: { classTeacher: true } },
+        records: { select: { status: true } },
+      },
+      orderBy: { date: 'desc' },
+    });
+
+    const byClass = Object.values(rows.reduce((acc, row) => {
+      const key = row.classId;
+      if (!acc[key]) {
+        acc[key] = {
+          classId: key,
+          className: row.class?.name || 'Unassigned Class',
+          daysMarked: 0,
+          present: 0,
+          absent: 0,
+          lastMarkedAt: row.date,
+        };
+      }
+      acc[key].daysMarked += 1;
+      acc[key].present += row.records.filter((record) => record.status === 'PRESENT').length;
+      acc[key].absent += row.records.filter((record) => record.status === 'ABSENT').length;
+      if (new Date(row.date) > new Date(acc[key].lastMarkedAt)) acc[key].lastMarkedAt = row.date;
+      return acc;
+    }, {})).map((item) => ({
+      ...item,
+      total: item.present + item.absent,
+      attendanceRate: item.present + item.absent > 0 ? Math.round((item.present / (item.present + item.absent)) * 100) : 0,
+    }));
+
+    const present = byClass.reduce((sum, item) => sum + item.present, 0);
+    const absent = byClass.reduce((sum, item) => sum + item.absent, 0);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        present,
+        absent,
+        total: present + absent,
+        averageAttendance: present + absent > 0 ? Math.round((present / (present + absent)) * 100) : 0,
+        classes: byClass,
+      },
+    });
+  } catch (err) { next(err); }
+};

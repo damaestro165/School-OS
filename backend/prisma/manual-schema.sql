@@ -89,6 +89,20 @@ CREATE TABLE "SessionTerm" (
 );
 
 -- CreateTable
+CREATE TABLE "Department" (
+    "id" TEXT NOT NULL,
+    "schoolId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "category" TEXT NOT NULL DEFAULT 'support',
+    "description" TEXT NOT NULL DEFAULT '',
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "Department_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "User" (
     "id" TEXT NOT NULL,
     "schoolId" TEXT NOT NULL,
@@ -348,6 +362,12 @@ CREATE UNIQUE INDEX "Session_schoolId_name_key" ON "Session"("schoolId", "name")
 CREATE UNIQUE INDEX "SessionTerm_sessionId_name_key" ON "SessionTerm"("sessionId", "name");
 
 -- CreateIndex
+CREATE INDEX "Department_schoolId_isActive_idx" ON "Department"("schoolId", "isActive");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Department_schoolId_name_key" ON "Department"("schoolId", "name");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "User_studentRecordId_key" ON "User"("studentRecordId");
 
 -- CreateIndex
@@ -424,6 +444,9 @@ ALTER TABLE "Session" ADD CONSTRAINT "Session_schoolId_fkey" FOREIGN KEY ("schoo
 
 -- AddForeignKey
 ALTER TABLE "SessionTerm" ADD CONSTRAINT "SessionTerm_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "Session"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Department" ADD CONSTRAINT "Department_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "User" ADD CONSTRAINT "User_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE;

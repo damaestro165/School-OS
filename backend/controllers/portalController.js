@@ -4,6 +4,7 @@ const {
   buildSessionTermsInput,
   normalizeOptionalDate,
   serializeClass,
+  serializeDepartment,
   serializeSchool,
   serializeSession,
   serializeSubject,
@@ -107,7 +108,7 @@ exports.getPortalData = async (req, res, next) => {
 exports.getSettings = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
-    const [school, sessions, classes, subjects] = await Promise.all([
+    const [school, sessions, classes, subjects, departments] = await Promise.all([
       prisma.school.findUnique({
         where: { id: schoolId },
         include: {
@@ -130,6 +131,10 @@ exports.getSettings = async (req, res, next) => {
         where: { schoolId, isActive: true },
         orderBy: { name: 'asc' },
       }),
+      prisma.department.findMany({
+        where: { schoolId, isActive: true },
+        orderBy: { name: 'asc' },
+      }),
     ]);
     res.status(200).json({
       success: true,
@@ -138,6 +143,7 @@ exports.getSettings = async (req, res, next) => {
         sessions: sessions.map(serializeSession),
         classes: classes.map(serializeClass),
         subjects: subjects.map(serializeSubject),
+        departments: departments.map(serializeDepartment),
         domainVerification: getDomainVerificationConfig(),
       },
     });
@@ -788,6 +794,24 @@ exports.createSubject = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
+// @desc  Create department
+// @route POST /api/settings/departments
+// @access Private (admin)
+exports.createDepartment = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const department = await prisma.department.create({
+      data: {
+        schoolId,
+        name: req.body.name,
+        category: req.body.category || 'support',
+        description: req.body.description || '',
+      },
+    });
+    res.status(201).json({ success: true, data: serializeDepartment(department), message: 'Department created' });
+  } catch (err) { next(err); }
+};
+
 // @desc  Delete class
 // @route DELETE /api/settings/classes/:id
 // @access Private (admin)
@@ -813,6 +837,20 @@ exports.deleteSubject = async (req, res, next) => {
       data: { isActive: false },
     });
     res.status(200).json({ success: true, message: 'Subject removed' });
+  } catch (err) { next(err); }
+};
+
+// @desc  Delete department
+// @route DELETE /api/settings/departments/:id
+// @access Private (admin)
+exports.deleteDepartment = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    await prisma.department.updateMany({
+      where: { id: req.params.id, schoolId },
+      data: { isActive: false },
+    });
+    res.status(200).json({ success: true, message: 'Department removed' });
   } catch (err) { next(err); }
 };
 

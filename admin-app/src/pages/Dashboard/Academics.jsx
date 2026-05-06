@@ -11,7 +11,7 @@ import {
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import { toast } from '../../hooks/use-toast';
-import { settingsService } from '../../services';
+import { settingsService, teacherService } from '../../services';
 import useAuthStore from '../../store/authStore';
 
 const defaultTerms = [
@@ -115,6 +115,7 @@ export default function Academics() {
   const [savingStructure, setSavingStructure] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [settingsData, setSettingsData] = useState({ school: null, sessions: [], classes: [], subjects: [] });
+  const [staffOptions, setStaffOptions] = useState([]);
   const [editingSession, setEditingSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', startDate: '', endDate: '', isActive: false, terms: defaultTerms });
   const [customClass, setCustomClass] = useState({ name: '', level: 'Primary' });
@@ -124,8 +125,12 @@ export default function Academics() {
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const res = await settingsService.getSettings();
+      const [res, staffRes] = await Promise.all([
+        settingsService.getSettings(),
+        teacherService.getAll().catch(() => ({ data: [] })),
+      ]);
       setSettingsData(res.data || { school: null, sessions: [], classes: [], subjects: [] });
+      setStaffOptions(staffRes.data || []);
       if (res.data?.school) updateSchool(res.data.school);
     } catch (err) {
       console.error('Failed to load academic settings', err);
@@ -314,6 +319,16 @@ export default function Academics() {
       });
     } finally {
       setSavingStructure(false);
+    }
+  };
+
+  const handleAssignClassTeacher = async (classId, teacherId) => {
+    try {
+      await settingsService.assignClassTeacher(classId, teacherId || null);
+      await loadSettings();
+      toast({ variant: 'success', title: 'Class teacher updated', description: 'The class teacher assignment has been saved.' });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Assignment failed', description: err.response?.data?.error || 'Class teacher could not be updated.' });
     }
   };
 
@@ -543,9 +558,15 @@ export default function Academics() {
                 </form>
                 <div className="mt-4 space-y-2">
                   {settingsData.classes.map((item) => (
-                    <div key={item._id} className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm">
+                    <div key={item._id} className="grid gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm md:grid-cols-[1fr_160px_220px] md:items-center">
                       <span className="font-medium text-slate-800">{item.name}</span>
                       <span className="text-slate-500">{item.level}</span>
+                      <select value={item.classTeacher?._id || ''} onChange={(e) => handleAssignClassTeacher(item._id, e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                        <option value="">No class teacher</option>
+                        {staffOptions.filter((staff) => staff.role === 'teacher').map((staff) => (
+                          <option key={staff._id} value={staff._id}>{staff.firstName} {staff.lastName}</option>
+                        ))}
+                      </select>
                     </div>
                   ))}
                 </div>

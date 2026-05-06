@@ -151,6 +151,19 @@ const serializeSubject = (subject) => {
   };
 };
 
+const serializeDepartment = (department) => {
+  if (!department) return null;
+  return {
+    _id: department.id,
+    name: department.name,
+    category: department.category || 'support',
+    description: department.description || '',
+    isActive: department.isActive,
+    createdAt: department.createdAt,
+    updatedAt: department.updatedAt,
+  };
+};
+
 const serializeUserLite = (user) => {
   if (!user) return null;
   return {
@@ -504,6 +517,7 @@ module.exports = {
   normalizeResultScores,
   calculateResultSummary,
   serializeClass,
+  serializeDepartment,
   serializeFee,
   serializeAttendance,
   serializeAnnouncement,

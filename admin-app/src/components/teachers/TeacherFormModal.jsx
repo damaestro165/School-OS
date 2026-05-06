@@ -19,6 +19,7 @@ export default function TeacherFormModal({
   classOptions = [],
   departmentOptions = ['Teaching', 'Administration', 'Bursary', 'Transport', 'Health', 'Security', 'Operations'],
   categoryOptions = ['teacher', 'administrator', 'accountant', 'support'],
+  permissionPresets = {},
 }) {
   const [activeTab, setActiveTab] = useState('overview');
   const fileInputRef = useRef(null);
@@ -43,7 +44,7 @@ export default function TeacherFormModal({
                 {selectedStaff ? `${formData.firstName} ${formData.lastName}` : 'New Staff Profile'}
               </h3>
               <p className="text-sm font-medium capitalize text-blue-600">
-                {formData.role || 'unassigned role'} • {formData.status.replace('_', ' ')}
+                {formData.role || 'unassigned role'} - {formData.status.replace('_', ' ')}
               </p>
             </div>
           </div>
@@ -94,7 +95,18 @@ export default function TeacherFormModal({
                     <option value="admin">Administrator</option>
                     <option value="accountant">Accountant</option>
                   </Select>
-                  <Select label="Staff Category" value={formData.staffCategory || 'teacher'} onChange={(e) => setFormData({ ...formData, staffCategory: e.target.value })}>
+                  <Select
+                    label="Staff Category"
+                    value={formData.staffCategory || 'teacher'}
+                    onChange={(e) => {
+                      const nextCategory = e.target.value;
+                      setFormData({
+                        ...formData,
+                        staffCategory: nextCategory,
+                        permissions: permissionPresets[nextCategory] || formData.permissions || [],
+                      });
+                    }}
+                  >
                     {categoryOptions.map((option) => (
                       <option key={option} value={option}>{option.replace('_', ' ')}</option>
                     ))}
@@ -329,14 +341,28 @@ export default function TeacherFormModal({
             ) : null}
 
             {activeTab === 'permissions' ? (
-              <div className="py-16 text-center text-slate-600">
-                <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full border border-indigo-100/50 bg-indigo-50">
-                  <Shield size={40} className="text-indigo-500" />
+              <div className="space-y-6">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                  <h3 className="text-lg font-extrabold text-slate-800">Access Control</h3>
+                  <p className="mt-1 text-sm text-slate-500">Permission presets are applied from the staff category and can be adjusted here.</p>
                 </div>
-                <h3 className="text-xl font-extrabold text-slate-800">Access Control Directives</h3>
-                <p className="mx-auto mt-2 max-w-sm text-sm font-medium leading-relaxed text-slate-500">
-                  Capabilities are currently derived from the selected system role.
-                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {Array.from(new Set(Object.values(permissionPresets).flat())).map((permission) => (
+                    <label key={permission} className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        checked={(formData.permissions || []).includes(permission)}
+                        onChange={(e) => {
+                          const current = formData.permissions || [];
+                          const next = e.target.checked ? [...current, permission] : current.filter((item) => item !== permission);
+                          setFormData({ ...formData, permissions: next });
+                        }}
+                      />
+                      <span>{permission}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
             ) : null}
           </form>

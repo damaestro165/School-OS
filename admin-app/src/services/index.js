@@ -90,6 +90,7 @@ export const feeService = {
 
 export const attendanceService = {
   mark: async (data) => { const res = await api.post('/attendance', data); return res.data; },
+  getSummary: async (params) => { const res = await api.get('/attendance/summary', { params }); return res.data; },
   getClass: async (classId, params) => { const res = await api.get(`/attendance/class/${classId}`, { params }); return res.data; },
   getStudent: async (studentId, params) => { const res = await api.get(`/attendance/student/${studentId}`, { params }); return res.data; },
 };
@@ -126,6 +127,8 @@ export const settingsService = {
   deleteClass: async (id) => { const res = await api.delete(`/settings/classes/${id}`); return res.data; },
   createSubject: async (data) => { const res = await api.post('/settings/subjects', data); return res.data; },
   deleteSubject: async (id) => { const res = await api.delete(`/settings/subjects/${id}`); return res.data; },
+  createDepartment: async (data) => { const res = await api.post('/settings/departments', data); return res.data; },
+  deleteDepartment: async (id) => { const res = await api.delete(`/settings/departments/${id}`); return res.data; },
   assignClassTeacher: async (classId, teacherId) => { const res = await api.put(`/settings/classes/${classId}/class-teacher`, { teacherId }); return res.data; },
 };
 
