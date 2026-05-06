@@ -5,6 +5,7 @@ import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { toast } from '../../hooks/use-toast';
 import { attendanceService, settingsService, studentService } from '../../services';
+import useAuthStore from '../../store/authStore';
 
 function formatDate(value) {
   if (!value) return 'Not available';
@@ -14,6 +15,8 @@ function formatDate(value) {
 }
 
 export default function AttendanceManagement() {
+  const user = useAuthStore((s) => s.user);
+  const isTeacher = user?.role === 'teacher';
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settingsData, setSettingsData] = useState({ school: null, classes: [], sessions: [] });
@@ -24,6 +27,14 @@ export default function AttendanceManagement() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [records, setRecords] = useState([]);
   const [history, setHistory] = useState([]);
+
+  // For teachers, only show classes they are class teacher of
+  const availableClasses = useMemo(() => {
+    if (!isTeacher) return settingsData.classes;
+    return settingsData.classes.filter(
+      (cls) => cls.classTeacher?._id === user?._id
+    );
+  }, [settingsData.classes, isTeacher, user]);
 
   const activeStudents = useMemo(
     () => students.filter((student) => student.class?._id === selectedClass && student.status === 'active'),
@@ -73,7 +84,12 @@ export default function AttendanceManagement() {
         setSettingsData(settingsPayload);
         setStudents(studentsPayload);
 
-        const defaultClass = settingsPayload.classes?.[0]?._id || '';
+        // For teachers, filter to classes they're class teacher of and auto-select
+        const teacherClasses = isTeacher
+          ? (settingsPayload.classes || []).filter((cls) => cls.classTeacher?._id === user?._id)
+          : settingsPayload.classes || [];
+
+        const defaultClass = teacherClasses[0]?._id || '';
         const defaultSession = settingsPayload.school?.currentSession?._id || settingsPayload.school?.currentSession || settingsPayload.sessions?.[0]?._id || '';
         const defaultTerm = settingsPayload.school?.currentTerm || 'First Term';
         setSelectedClass(defaultClass);
@@ -148,6 +164,24 @@ export default function AttendanceManagement() {
     return <div className="p-8 text-center text-slate-500">Loading attendance tools...</div>;
   }
 
+  if (isTeacher && availableClasses.length === 0) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-heading font-extrabold text-slate-800">
+            Attendance Management <CalendarCheck2 className="text-blue-500" size={24} />
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">Record daily class attendance and review recent class registers.</p>
+        </div>
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-10 text-center">
+          <CalendarCheck2 className="mx-auto text-slate-400" size={32} />
+          <p className="mt-3 text-lg font-bold text-slate-800">No class assigned to you</p>
+          <p className="mt-1 text-sm text-slate-500">You are not assigned as class teacher for any class yet. Contact your administrator to be assigned as a class teacher.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -155,7 +189,7 @@ export default function AttendanceManagement() {
           <h1 className="flex items-center gap-2 text-2xl font-heading font-extrabold text-slate-800">
             Attendance Management <CalendarCheck2 className="text-blue-500" size={24} />
           </h1>
-          <p className="mt-1 text-sm text-slate-500">Record daily class attendance and review recent class registers.</p>
+          <p className="mt-1 text-sm text-slate-500">{isTeacher ? 'Mark attendance for your class.' : 'Record daily class attendance and review recent class registers.'}</p>
         </div>
         <Button onClick={handleSubmit} loading={saving}>Save Attendance</Button>
       </div>
@@ -171,7 +205,7 @@ export default function AttendanceManagement() {
         <section className="card p-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
             <Select label="Class" value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
-              {settingsData.classes.map((item) => (
+              {availableClasses.map((item) => (
                 <option key={item._id} value={item._id}>{item.name}</option>
               ))}
             </Select>

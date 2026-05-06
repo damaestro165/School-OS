@@ -119,6 +119,7 @@ export default function Academics() {
   const [formData, setFormData] = useState({ name: '', startDate: '', endDate: '', isActive: false, terms: defaultTerms });
   const [customClass, setCustomClass] = useState({ name: '', level: 'Primary' });
   const [newSubject, setNewSubject] = useState({ name: '', code: '' });
+  const [activeSection, setActiveSection] = useState('sessions');
 
   const loadSettings = async () => {
     try {
@@ -325,19 +326,36 @@ export default function Academics() {
     : 0;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-heading font-extrabold tracking-tight text-slate-900">Academic Sessions & Terms</h1>
-          <p className="mt-1 text-base text-slate-500">Manage academic calendars, subjects, classes, and active periods.</p>
+          <h1 className="text-3xl font-heading font-extrabold tracking-tight text-slate-900">Academics</h1>
+          <p className="mt-1 text-base text-slate-500">Manage sessions, classes, and subjects in focused sections.</p>
         </div>
-        <Button variant="primary" icon={Plus} onClick={openCreateModal} className="bg-blue-600 px-6 py-3 font-semibold hover:bg-blue-700">
+        <Button variant="primary" icon={Plus} onClick={openCreateModal} className={`${activeSection === 'sessions' ? '' : 'hidden'} bg-blue-600 px-6 py-3 font-semibold hover:bg-blue-700`}>
           Create New Session
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,2fr)_480px]">
-        <div className="space-y-8">
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+        {[
+          { id: 'sessions', label: 'Session and Terms' },
+          { id: 'classes', label: 'Classes' },
+          { id: 'subjects', label: 'Subjects' },
+        ].map((section) => (
+          <button
+            key={section.id}
+            type="button"
+            onClick={() => setActiveSection(section.id)}
+            className={`rounded-xl px-4 py-2 text-sm font-bold transition ${activeSection === section.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+          >
+            {section.label}
+          </button>
+        ))}
+      </div>
+
+      <div className={activeSection === 'sessions' ? 'grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,2fr)_420px]' : 'grid grid-cols-1 gap-8'}>
+        <div className={`${activeSection === 'sessions' ? 'space-y-8' : 'hidden'}`}>
           <section className="rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm">
             {activeSession ? (
               <>
@@ -485,13 +503,13 @@ export default function Academics() {
           </section>
         </div>
 
-        <div className="space-y-8">
-          <section className="rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm">
-            <h2 className="text-2xl font-bold text-slate-900">Academic Structure</h2>
-            <p className="mt-1 text-sm text-slate-500">Create real classes and subjects here, then assign them to teachers from Staff Management.</p>
+        <div className={activeSection === 'sessions' ? 'space-y-8' : 'space-y-8'}>
+          <section className={`${activeSection === 'sessions' ? 'hidden' : ''} rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm`}>
+            <h2 className="text-2xl font-bold text-slate-900">{activeSection === 'classes' ? 'Classes' : activeSection === 'subjects' ? 'Subjects' : 'Academic Structure'}</h2>
+            <p className="mt-1 text-sm text-slate-500">Create classes and subjects here, then assign them to teachers from Staff Management.</p>
 
             <div className="mt-6 grid gap-6">
-              <div className="rounded-2xl border border-slate-200 p-5">
+              <div className={`${activeSection === 'subjects' ? 'hidden' : ''} rounded-2xl border border-slate-200 p-5`}>
                 <h3 className="text-lg font-bold text-slate-900">Generate Class Series</h3>
                 <p className="mt-1 text-sm text-slate-500">Use a preset to create each class separately, for example `Primary 1` to `Primary 6`.</p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -533,7 +551,7 @@ export default function Academics() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 p-5">
+              <div className={`${activeSection === 'classes' ? 'hidden' : ''} rounded-2xl border border-slate-200 p-5`}>
                 <h3 className="text-lg font-bold text-slate-900">Create Subject</h3>
                 <form onSubmit={handleCreateSubject} className="mt-4 space-y-3">
                   <Input label="Subject Name" value={newSubject.name} onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })} placeholder="Mathematics" />
@@ -552,7 +570,7 @@ export default function Academics() {
             </div>
           </section>
 
-          <section className="rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm">
+          <section className="hidden">
             <h2 className="text-2xl font-bold text-slate-900">Configuration</h2>
             <div className="mt-8 space-y-8">
               {[
@@ -591,7 +609,7 @@ export default function Academics() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#3b82f6] to-[#1d4ed8] p-8 text-white shadow-xl">
+          <section className={`${activeSection === 'sessions' ? '' : 'hidden'} overflow-hidden rounded-[24px] bg-blue-600 p-8 text-white shadow-xl`}>
             <h2 className="text-2xl font-bold">Session Progress</h2>
             <p className="mt-2 text-base text-blue-100">{activeSession?.name || 'No active session'}</p>
             <div className="mt-10 space-y-8">

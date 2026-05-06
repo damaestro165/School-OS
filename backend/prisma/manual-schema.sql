@@ -97,6 +97,8 @@ CREATE TABLE "User" (
     "email" TEXT NOT NULL,
     "phone" TEXT NOT NULL DEFAULT '',
     "avatar" TEXT,
+    "department" TEXT NOT NULL DEFAULT 'Teaching',
+    "staffCategory" TEXT NOT NULL DEFAULT 'teacher',
     "passwordHash" TEXT NOT NULL,
     "role" "UserRole" NOT NULL,
     "status" "UserStatus" NOT NULL DEFAULT 'ACTIVE',

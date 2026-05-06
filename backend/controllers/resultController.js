@@ -27,6 +27,21 @@ const resultInclude = {
   approvedBy: true,
 };
 
+const teacherCanAccessClass = async (teacherId, schoolId, classId) => {
+  const cls = await prisma.class.findFirst({
+    where: {
+      id: classId,
+      schoolId,
+      OR: [
+        { classTeacherId: teacherId },
+        { teacherAssignments: { some: { teacherId } } },
+      ],
+    },
+    select: { id: true },
+  });
+  return Boolean(cls);
+};
+
 exports.createOrUpdateResult = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
@@ -37,8 +52,26 @@ exports.createOrUpdateResult = async (req, res, next) => {
     await ensureClassIds(classId, schoolId);
     await ensureSubjectIds((scores || []).map((score) => score.subject), schoolId);
 
+    if (req.user.role === 'teacher') {
+      const canAccessClass = await teacherCanAccessClass(req.user.id, schoolId, classId);
+      if (!canAccessClass) {
+        return res.status(403).json({ success: false, error: 'You can only enter results for your assigned classes' });
+      }
+
+      const teacherSubjectIds = new Set(
+        (await prisma.teacherSubjectAssignment.findMany({
+          where: { teacherId: req.user.id },
+          select: { subjectId: true },
+        })).map((item) => item.subjectId)
+      );
+      const requestedSubjectIds = (scores || []).map((score) => score.subject);
+      const hasUnauthorizedSubject = requestedSubjectIds.some((subjectId) => !teacherSubjectIds.has(subjectId));
+      if (hasUnauthorizedSubject) {
+        return res.status(403).json({ success: false, error: 'You can only enter scores for subjects assigned to you' });
+      }
+    }
+
     const normalizedScores = normalizeResultScores(scores, req.user.id);
-    const { totalScore, averageScore } = calculateResultSummary(normalizedScores);
 
     const result = await prisma.$transaction(async (tx) => {
       const existing = await tx.result.findFirst({
@@ -48,11 +81,15 @@ exports.createOrUpdateResult = async (req, res, next) => {
           sessionId: session,
           term: toTermEnum(term),
         },
-        select: { id: true },
+        include: { scores: true },
       });
 
       if (existing) {
-        await tx.resultScore.deleteMany({ where: { resultId: existing.id } });
+        const mergedScores = [
+          ...existing.scores.filter((score) => !normalizedScores.some((item) => item.subjectId === score.subjectId)),
+          ...normalizedScores,
+        ];
+        const { totalScore, averageScore } = calculateResultSummary(mergedScores);
         await tx.result.update({
           where: { id: existing.id },
           data: {
@@ -66,18 +103,20 @@ exports.createOrUpdateResult = async (req, res, next) => {
             reviewNote: '',
           },
         });
-        await tx.resultScore.createMany({
-          data: normalizedScores.map((score) => ({
-            resultId: existing.id,
-            ...score,
-          })),
-        });
+        await Promise.all(normalizedScores.map((score) =>
+          tx.resultScore.upsert({
+            where: { resultId_subjectId: { resultId: existing.id, subjectId: score.subjectId } },
+            update: score,
+            create: { resultId: existing.id, ...score },
+          })
+        ));
         return tx.result.findUnique({
           where: { id: existing.id },
           include: resultInclude,
         });
       }
 
+      const { totalScore, averageScore } = calculateResultSummary(normalizedScores);
       return tx.result.create({
         data: {
           schoolId,
@@ -201,6 +240,13 @@ exports.getStudentResults = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
     const { session, term } = req.query;
+
+    if (req.user.role === 'teacher') {
+      const canAccessClass = await teacherCanAccessClass(req.user.id, schoolId, req.params.classId);
+      if (!canAccessClass) {
+        return res.status(403).json({ success: false, error: 'You can only view results for your assigned classes' });
+      }
+    }
 
     const results = await prisma.result.findMany({
       where: {

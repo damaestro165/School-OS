@@ -126,6 +126,7 @@ export const settingsService = {
   deleteClass: async (id) => { const res = await api.delete(`/settings/classes/${id}`); return res.data; },
   createSubject: async (data) => { const res = await api.post('/settings/subjects', data); return res.data; },
   deleteSubject: async (id) => { const res = await api.delete(`/settings/subjects/${id}`); return res.data; },
+  assignClassTeacher: async (classId, teacherId) => { const res = await api.put(`/settings/classes/${classId}/class-teacher`, { teacherId }); return res.data; },
 };
 
 export const portalService = {

@@ -17,6 +17,8 @@ export default function TeacherFormModal({
   onUploadDocument,
   subjectOptions = [],
   classOptions = [],
+  departmentOptions = ['Teaching', 'Administration', 'Bursary', 'Transport', 'Health', 'Security', 'Operations'],
+  categoryOptions = ['teacher', 'administrator', 'accountant', 'support'],
 }) {
   const [activeTab, setActiveTab] = useState('overview');
   const fileInputRef = useRef(null);
@@ -92,6 +94,16 @@ export default function TeacherFormModal({
                     <option value="admin">Administrator</option>
                     <option value="accountant">Accountant</option>
                   </Select>
+                  <Select label="Staff Category" value={formData.staffCategory || 'teacher'} onChange={(e) => setFormData({ ...formData, staffCategory: e.target.value })}>
+                    {categoryOptions.map((option) => (
+                      <option key={option} value={option}>{option.replace('_', ' ')}</option>
+                    ))}
+                  </Select>
+                  <Select label="Department" value={formData.department || 'Teaching'} onChange={(e) => setFormData({ ...formData, department: e.target.value })}>
+                    {departmentOptions.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </Select>
                   <Select label="Employment Status" value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value })}>
                     <option value="active">Active</option>
                     <option value="on_leave">On Leave</option>
@@ -117,7 +129,7 @@ export default function TeacherFormModal({
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
                   <h3 className="text-lg font-extrabold text-slate-800">Class & Subject Assignments</h3>
                   <p className="mt-1 text-sm text-slate-500">
-                    Select the subjects this teacher handles and the classes attached to them.
+                    Select subjects taught, teaching classes, and any class teacher responsibility.
                   </p>
                 </div>
 
@@ -150,7 +162,7 @@ export default function TeacherFormModal({
                   </div>
 
                   <div className="rounded-2xl border border-slate-200 p-5">
-                    <h4 className="mb-3 text-sm font-bold uppercase tracking-[0.12em] text-slate-500">Assigned Classes</h4>
+                    <h4 className="mb-3 text-sm font-bold uppercase tracking-[0.12em] text-slate-500">Teaching Classes</h4>
                     {classOptions.length > 0 ? (
                       <div className="grid gap-3">
                         {classOptions.map((item) => (
@@ -175,6 +187,36 @@ export default function TeacherFormModal({
                       <p className="text-sm text-slate-500">No classes created yet. Create them from Academics.</p>
                     )}
                   </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 p-5">
+                  <h4 className="mb-3 text-sm font-bold uppercase tracking-[0.12em] text-slate-500">Class Teacher Assignment</h4>
+                  {classOptions.length > 0 ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {classOptions.map((item) => (
+                        <label key={item._id} className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            checked={(formData.classTeacherClasses || []).includes(item._id)}
+                            onChange={(e) => {
+                              const current = formData.classTeacherClasses || [];
+                              const next = e.target.checked
+                                ? [...current, item._id]
+                                : current.filter((classId) => classId !== item._id);
+                              setFormData({ ...formData, classTeacherClasses: next });
+                            }}
+                          />
+                          <span>{item.name}</span>
+                          {item.classTeacher?._id && item.classTeacher?._id !== selectedStaff?._id ? (
+                            <span className="ml-auto text-xs text-amber-600">Assigned</span>
+                          ) : null}
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-500">No classes created yet. Create them from Academics.</p>
+                  )}
                 </div>
 
                 <div className="rounded-2xl border border-dashed border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">

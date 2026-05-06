@@ -9,16 +9,19 @@ import { toast } from '../../hooks/use-toast';
 import { settingsService, teacherService } from '../../services';
 import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErrors } from '../../utils/validation';
 
+const STAFF_DEPARTMENTS = ['Teaching', 'Administration', 'Bursary', 'Transport', 'Health', 'Security', 'Operations'];
+const STAFF_CATEGORIES = ['teacher', 'administrator', 'accountant', 'support'];
+
 function getInitials(staff) {
   return `${staff?.firstName?.[0] || ''}${staff?.lastName?.[0] || ''}`.trim() || 'T';
 }
 
 function getDepartmentLabel(staff) {
-  return staff.subjects?.[0]?.name || 'Unassigned';
+  return staff.department || 'Unassigned';
 }
 
 function getDepartmentClasses(staff) {
-  return staff.subjects?.[0]?.name
+  return staff.department
     ? 'bg-blue-100 text-blue-700'
     : 'bg-slate-100 text-slate-600';
 }
@@ -49,9 +52,12 @@ export default function StaffManagement() {
     email: '',
     phone: '',
     role: 'teacher',
+    staffCategory: 'teacher',
+    department: 'Teaching',
     status: 'active',
     subjects: [],
     assignedClasses: [],
+    classTeacherClasses: [],
     emergencyContact: { name: '', relationship: '', phone: '' },
     employmentHistory: [],
     documents: [],
@@ -86,19 +92,21 @@ export default function StaffManagement() {
   }, []);
 
   const departmentOptions = useMemo(() => {
-    return Array.from(new Set(staffData.flatMap((staff) => (staff.subjects || []).map((subject) => subject.name)).filter(Boolean))).sort();
+    return Array.from(new Set([...STAFF_DEPARTMENTS, ...staffData.map((staff) => staff.department).filter(Boolean)])).sort();
   }, [staffData]);
 
-  const subjectOptions = departmentOptions;
+  const subjectOptions = useMemo(() => {
+    return Array.from(new Set(staffData.flatMap((staff) => (staff.subjects || []).map((subject) => subject.name)).filter(Boolean))).sort();
+  }, [staffData]);
 
   const filteredStaff = useMemo(() => {
     const filtered = staffData.filter((staff) => {
       const subjectNames = (staff.subjects || []).map((subject) => subject.name);
-      const haystack = `${staff.firstName} ${staff.lastName} ${staff.email} ${subjectNames.join(' ')}`.toLowerCase();
+      const haystack = `${staff.firstName} ${staff.lastName} ${staff.email} ${staff.department || ''} ${staff.staffCategory || ''} ${subjectNames.join(' ')}`.toLowerCase();
       const matchSearch = haystack.includes(search.toLowerCase());
       const normalizedStatus = getStaffStatus(staff).replace('_', ' ').toLowerCase();
       const matchStatus = filterStatus === 'All Statuses' || normalizedStatus === filterStatus.toLowerCase();
-      const matchDept = filterDept === 'All Departments' || subjectNames.includes(filterDept);
+      const matchDept = filterDept === 'All Departments' || staff.department === filterDept;
       const matchSubject = filterSubject === 'All Subjects' || subjectNames.includes(filterSubject);
       return matchSearch && matchStatus && matchDept && matchSubject;
     });
@@ -112,7 +120,7 @@ export default function StaffManagement() {
     return filtered;
   }, [staffData, search, filterStatus, filterDept, filterSubject, sortBy]);
 
-  const activeTeachers = staffData.filter((staff) => getStaffStatus(staff) === 'active' && staff.role !== 'admin').length;
+  const activeStaff = staffData.filter((staff) => getStaffStatus(staff) === 'active').length;
   const onLeave = staffData.filter((staff) => getStaffStatus(staff) === 'on_leave').length;
   const unassigned = staffData.filter((staff) => staff.role === 'teacher' && (!staff.subjects || staff.subjects.length === 0)).length;
 
@@ -125,9 +133,12 @@ export default function StaffManagement() {
       email: '',
       phone: '',
       role: 'teacher',
+      staffCategory: 'teacher',
+      department: 'Teaching',
       status: 'active',
       subjects: [],
       assignedClasses: [],
+      classTeacherClasses: [],
       emergencyContact: { name: '', relationship: '', phone: '' },
       employmentHistory: [],
       documents: [],
@@ -145,9 +156,12 @@ export default function StaffManagement() {
       email: staff.email || '',
       phone: staff.phone || '',
       role: staff.role || 'teacher',
+      staffCategory: staff.staffCategory || staff.role || 'teacher',
+      department: staff.department || 'Teaching',
       status: staff.status || 'active',
       subjects: (staff.subjects || []).map((item) => item._id),
       assignedClasses: (staff.assignedClasses || []).map((item) => item._id),
+      classTeacherClasses: (staff.classTeacherClasses || []).map((item) => item._id),
       emergencyContact: staff.emergencyContact || { name: '', relationship: '', phone: '' },
       employmentHistory: (staff.employmentHistory || []).map((item) => ({
         employer: item.employer || '',
@@ -293,12 +307,12 @@ export default function StaffManagement() {
     <div className="mx-auto max-w-7xl space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="page-title text-3xl font-bold tracking-tight text-slate-900">Teachers Management</h1>
+          <h1 className="page-title text-3xl font-bold tracking-tight text-slate-900">Staff Management</h1>
           <p className="page-subtitle mt-1 text-slate-500">Oversee staff profiles, assignments, and departmental records.</p>
         </div>
         <div className="flex items-center gap-3">
           <Button variant="outline" icon={Download} className="bg-white font-medium text-slate-700 shadow-sm">Bulk Import (CSV)</Button>
-          <Button variant="primary" icon={Plus} onClick={openAddModal} className="bg-blue-600 shadow-sm hover:bg-blue-700">Add New Teacher</Button>
+          <Button variant="primary" icon={Plus} onClick={openAddModal} className="bg-blue-600 shadow-sm hover:bg-blue-700">Add Staff Member</Button>
         </div>
       </div>
 
@@ -347,7 +361,7 @@ export default function StaffManagement() {
         </div>
         <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-green-50 text-green-600"><UserCheck size={24} strokeWidth={2.5} /></div>
-          <div><p className="mb-0.5 text-sm font-semibold text-slate-500">Active Teachers</p><p className="text-2xl font-bold text-slate-900">{activeTeachers}</p></div>
+          <div><p className="mb-0.5 text-sm font-semibold text-slate-500">Active Staff</p><p className="text-2xl font-bold text-slate-900">{activeStaff}</p></div>
         </div>
         <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 text-orange-600"><Calendar size={24} strokeWidth={2.5} /></div>
@@ -448,6 +462,10 @@ export default function StaffManagement() {
                         <div>
                           <p className="font-bold text-slate-900">{staff.firstName} {staff.lastName}</p>
                           <p className="text-xs text-slate-500">{staff.email}</p>
+                          <div className="mt-1 flex gap-3 text-xs font-semibold">
+                            <button type="button" onClick={() => navigate(`/dashboard/staff/${staff._id}`)} className="text-blue-600 hover:text-blue-800">View Profile</button>
+                            <button type="button" onClick={() => openEditModal(staff)} className="text-slate-500 hover:text-slate-800">Edit Profile</button>
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -459,7 +477,10 @@ export default function StaffManagement() {
                     </td>
                     <td className="whitespace-nowrap px-6 py-4">
                       <p className="text-sm font-semibold text-slate-800">{staff.subjects?.length > 0 ? staff.subjects.map((subject) => subject.name).join(', ') : 'No subjects assigned'}</p>
-                      <p className="text-xs text-slate-500">{staff.assignedClasses?.length > 0 ? staff.assignedClasses.map((item) => item.name).join(', ') : 'No classes attached'}</p>
+                      <p className="text-xs text-slate-500">{staff.assignedClasses?.length > 0 ? staff.assignedClasses.map((item) => item.name).join(', ') : 'No teaching classes attached'}</p>
+                      {staff.classTeacherClasses?.length > 0 ? (
+                        <p className="mt-1 text-xs font-semibold text-blue-600">Class teacher: {staff.classTeacherClasses.map((item) => item.name).join(', ')}</p>
+                      ) : null}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4">
                       <Badge variant={getStaffStatus(staff) === 'active' ? 'success' : getStaffStatus(staff) === 'on_leave' ? 'warning' : 'danger'} className="px-3 py-1 font-bold capitalize">
@@ -467,10 +488,7 @@ export default function StaffManagement() {
                       </Badge>
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-4">
-                        <button onClick={() => openEditModal(staff)} className="text-sm font-semibold text-slate-600 transition-colors hover:text-slate-900">Edit</button>
-                        <button onClick={() => navigate(`/dashboard/staff/${staff._id}`)} className="text-sm font-semibold text-blue-600 transition-colors hover:text-blue-800">View Profile</button>
-                      </div>
+                      <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{staff.staffCategory || staff.role}</span>
                     </td>
                   </tr>
                 )) : (
@@ -506,6 +524,8 @@ export default function StaffManagement() {
         onUploadDocument={handleFileUpload}
         subjectOptions={academicOptions.subjects}
         classOptions={academicOptions.classes}
+        departmentOptions={departmentOptions}
+        categoryOptions={STAFF_CATEGORIES}
       />
     </div>
   );

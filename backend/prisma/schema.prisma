@@ -152,6 +152,8 @@ model User {
   email                  String
   phone                  String                   @default("")
   avatar                 String?
+  department             String                   @default("Teaching")
+  staffCategory          String                   @default("teacher")
   passwordHash           String
   role                   UserRole
   status                 UserStatus               @default(ACTIVE)

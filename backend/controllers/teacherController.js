@@ -21,6 +21,9 @@ const staffInclude = {
       },
     },
   },
+  teachingClasses: {
+    include: { classTeacher: true },
+  },
   employmentHistory: true,
   documents: true,
 };
@@ -39,7 +42,7 @@ const withMustChangePassword = (permissions = []) => {
     : [...normalized, TEMP_PASSWORD_PERMISSION];
 };
 
-const syncTeacherAssignments = async (tx, teacherId, subjects, assignedClasses) => {
+const syncTeacherAssignments = async (tx, teacherId, subjects, assignedClasses, classTeacherClasses) => {
   if (Array.isArray(subjects)) {
     await tx.teacherSubjectAssignment.deleteMany({ where: { teacherId } });
     if (subjects.length > 0) {
@@ -56,6 +59,19 @@ const syncTeacherAssignments = async (tx, teacherId, subjects, assignedClasses) 
       await tx.teacherClassAssignment.createMany({
         data: assignedClasses.map((classId) => ({ teacherId, classId })),
         skipDuplicates: true,
+      });
+    }
+  }
+
+  if (Array.isArray(classTeacherClasses)) {
+    await tx.class.updateMany({
+      where: { classTeacherId: teacherId },
+      data: { classTeacherId: null },
+    });
+    if (classTeacherClasses.length > 0) {
+      await tx.class.updateMany({
+        where: { id: { in: classTeacherClasses } },
+        data: { classTeacherId: teacherId },
       });
     }
   }
@@ -97,11 +113,13 @@ exports.createTeacher = async (req, res, next) => {
     const schoolId = req.user.schoolId;
     const {
       firstName, lastName, email, phone, password, role,
-      subjects, assignedClasses, emergencyContact, employmentHistory, permissions,
+      subjects, assignedClasses, classTeacherClasses, emergencyContact, employmentHistory, permissions,
+      department, staffCategory,
     } = req.body;
 
     await ensureSubjectIds(subjects, schoolId);
     await ensureClassIds(assignedClasses, schoolId);
+    await ensureClassIds(classTeacherClasses, schoolId);
 
     const existing = await prisma.user.findFirst({
       where: { schoolId, email: String(email).toLowerCase() },
@@ -121,6 +139,8 @@ exports.createTeacher = async (req, res, next) => {
           lastName,
           email: String(email).toLowerCase(),
           phone: phone || '',
+          department: department || (role === 'accountant' ? 'Bursary' : role === 'admin' ? 'Administration' : 'Teaching'),
+          staffCategory: staffCategory || role || 'teacher',
           passwordHash: hashedPassword,
           role: toUserRoleEnum(role || 'teacher'),
           status: 'ACTIVE',
@@ -143,7 +163,7 @@ exports.createTeacher = async (req, res, next) => {
         include: staffInclude,
       });
 
-      await syncTeacherAssignments(tx, teacher.id, subjects || [], assignedClasses || []);
+      await syncTeacherAssignments(tx, teacher.id, subjects || [], assignedClasses || [], classTeacherClasses || []);
       await tx.school.update({
         where: { id: schoolId },
         data: { totalTeachers: { increment: 1 } },
@@ -201,12 +221,18 @@ exports.updateTeacher = async (req, res, next) => {
       await ensureClassIds(updateData.assignedClasses, schoolId);
     }
 
+    if (updateData.classTeacherClasses) {
+      await ensureClassIds(updateData.classTeacherClasses, schoolId);
+    }
+
     const resolvedStatus = updateData.status || null;
     const userData = {
       ...(updateData.firstName !== undefined ? { firstName: updateData.firstName } : {}),
       ...(updateData.lastName !== undefined ? { lastName: updateData.lastName } : {}),
       ...(updateData.email !== undefined ? { email: updateData.email } : {}),
       ...(updateData.phone !== undefined ? { phone: updateData.phone || '' } : {}),
+      ...(updateData.department !== undefined ? { department: updateData.department || 'Unassigned' } : {}),
+      ...(updateData.staffCategory !== undefined ? { staffCategory: updateData.staffCategory || updateData.role || 'teacher' } : {}),
       ...(updateData.role !== undefined ? { role: toUserRoleEnum(updateData.role) } : {}),
       ...(updateData.permissions !== undefined ? { permissions: updateData.permissions || [] } : {}),
       ...(resolvedStatus ? { status: resolvedStatus === 'on_leave' ? 'ON_LEAVE' : resolvedStatus === 'terminated' ? 'TERMINATED' : 'ACTIVE' } : {}),
@@ -241,12 +267,13 @@ exports.updateTeacher = async (req, res, next) => {
         }
       }
 
-      if (updateData.subjects || updateData.assignedClasses) {
+      if (updateData.subjects || updateData.assignedClasses || updateData.classTeacherClasses) {
         await syncTeacherAssignments(
           tx,
           req.params.id,
           updateData.subjects,
-          updateData.assignedClasses
+          updateData.assignedClasses,
+          updateData.classTeacherClasses
         );
       }
 

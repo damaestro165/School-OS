@@ -524,6 +524,7 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
     const [
       classAssignments,
       subjectAssignments,
+      classTeacherClasses,
       announcements,
       school,
     ] = await Promise.all([
@@ -541,6 +542,12 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
         where: { teacherId: userId },
         include: { subject: true },
       }),
+      prisma.class.findMany({
+        where: { classTeacherId: userId, schoolId, isActive: true },
+        include: {
+          students: { where: { isActive: true }, select: { id: true } },
+        },
+      }),
       prisma.announcement.findMany({
         where: {
           schoolId,
@@ -556,7 +563,10 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
       }),
     ]);
 
-    const assignedClassIds = classAssignments.map((ca) => ca.classId);
+    const assignedClassIds = Array.from(new Set([
+      ...classAssignments.map((ca) => ca.classId),
+      ...classTeacherClasses.map((cls) => cls.id),
+    ]));
 
     // Pending results for teacher's classes
     const pendingResultRows = assignedClassIds.length > 0
@@ -618,12 +628,24 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
     }
 
     // Build assigned classes list for timetable
-    const myClasses = classAssignments.map((ca) => ({
-      classId: ca.classId,
-      name: ca.class.name,
-      level: ca.class.level,
-      studentCount: ca.class.students?.length || 0,
-    }));
+    const myClasses = [
+      ...classAssignments.map((ca) => ({
+        classId: ca.classId,
+        name: ca.class.name,
+        level: ca.class.level,
+        studentCount: ca.class.students?.length || 0,
+        assignmentType: 'subject',
+      })),
+      ...classTeacherClasses
+        .filter((cls) => !classAssignments.some((ca) => ca.classId === cls.id))
+        .map((cls) => ({
+          classId: cls.id,
+          name: cls.name,
+          level: cls.level,
+          studentCount: cls.students?.length || 0,
+          assignmentType: 'class_teacher',
+        })),
+    ];
 
     const mySubjects = subjectAssignments.map((sa) => ({
       subjectId: sa.subjectId,
@@ -640,6 +662,13 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
       publishedAt: a.publishedAt,
     }));
 
+    const classTeacherOf = classTeacherClasses.map((cls) => ({
+      classId: cls.id,
+      name: cls.name,
+      level: cls.level,
+      studentCount: cls.students?.length || 0,
+    }));
+
     res.status(200).json({
       success: true,
       data: {
@@ -649,6 +678,7 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
         attendancePercent,
         myClasses,
         mySubjects,
+        classTeacherOf,
         pendingResults: pendingByClass,
         announcements: formattedAnnouncements,
         currentTerm: toTermLabel(school?.currentTerm),
@@ -1013,5 +1043,42 @@ exports.activateSession = async (req, res, next) => {
     if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
 
     res.status(200).json({ success: true, data: serializeSession(session), message: 'Session activated successfully' });
+  } catch (err) { next(err); }
+};
+
+// @desc  Assign class teacher to a class
+// @route PUT /api/settings/classes/:id/class-teacher
+// @access Private (admin)
+exports.assignClassTeacher = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const classId = req.params.id;
+    const { teacherId } = req.body;
+
+    const cls = await prisma.class.findFirst({
+      where: { id: classId, schoolId, isActive: true },
+    });
+    if (!cls) return res.status(404).json({ success: false, error: 'Class not found' });
+
+    // Allow clearing class teacher by passing null/empty
+    if (teacherId) {
+      const teacher = await prisma.user.findFirst({
+        where: { id: teacherId, schoolId, role: { not: 'STUDENT' }, isActive: true },
+        select: { id: true },
+      });
+      if (!teacher) return res.status(404).json({ success: false, error: 'Teacher not found' });
+    }
+
+    const updated = await prisma.class.update({
+      where: { id: classId },
+      data: { classTeacherId: teacherId || null },
+      include: { classTeacher: true },
+    });
+
+    res.status(200).json({
+      success: true,
+      data: serializeClass(updated),
+      message: teacherId ? 'Class teacher assigned successfully' : 'Class teacher removed',
+    });
   } catch (err) { next(err); }
 };

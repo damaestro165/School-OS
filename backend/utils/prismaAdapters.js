@@ -160,6 +160,8 @@ const serializeUserLite = (user) => {
     email: user.email,
     phone: user.phone || '',
     avatar: user.avatar || null,
+    department: user.department || 'Teaching',
+    staffCategory: user.staffCategory || toUserRoleLabel(user.role),
     role: toUserRoleLabel(user.role),
     status: toUserStatusLabel(user.status),
     isActive: user.isActive,
@@ -420,6 +422,8 @@ const serializeUser = (user) => {
     email: user.email,
     phone: user.phone || '',
     role: toUserRoleLabel(user.role),
+    department: user.department || 'Teaching',
+    staffCategory: user.staffCategory || toUserRoleLabel(user.role),
     status: toUserStatusLabel(user.status),
     permissions: user.permissions || [],
     emergencyContact: {
@@ -451,6 +455,9 @@ const serializeUser = (user) => {
       : [],
     assignedClasses: Array.isArray(user.assignedClassLinks)
       ? user.assignedClassLinks.map((link) => serializeClass(link.class))
+      : [],
+    classTeacherClasses: Array.isArray(user.teachingClasses)
+      ? user.teachingClasses.map(serializeClass)
       : [],
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,

@@ -135,6 +135,8 @@ export default function TeacherProfile() {
     email: '',
     phone: '',
     role: 'teacher',
+    staffCategory: 'teacher',
+    department: 'Teaching',
     status: 'active',
     emergencyContact: { name: '', relationship: '', phone: '' },
     employmentHistory: [],
@@ -168,7 +170,7 @@ export default function TeacherProfile() {
 
   const initials = `${staff?.firstName?.[0] || ''}${staff?.lastName?.[0] || ''}`.trim() || 'T';
   const staffIdString = staff?._id ? `TCH-${staff._id.slice(-4).toUpperCase()}` : '';
-  const subjectLine = staff?.subjects?.length ? `${staff.subjects[0].name} Department` : '';
+  const subjectLine = staff?.department ? `${staff.department} Department` : '';
   const joinedDate = formatDate(staff?.createdAt);
   const classCount = Array.isArray(staff?.assignedClasses) ? staff.assignedClasses.length : 0;
   const subjectCount = Array.isArray(staff?.subjects) ? staff.subjects.length : 0;
@@ -183,6 +185,8 @@ export default function TeacherProfile() {
       email: staff.email || '',
       phone: staff.phone || '',
       role: staff.role || 'teacher',
+      staffCategory: staff.staffCategory || staff.role || 'teacher',
+      department: staff.department || 'Teaching',
       status: staff.status || 'active',
       emergencyContact: staff.emergencyContact || { name: '', relationship: '', phone: '' },
       employmentHistory: Array.isArray(staff.employmentHistory)
@@ -226,6 +230,8 @@ export default function TeacherProfile() {
         email: formData.email.trim(),
         phone: formData.phone.trim(),
         role: formData.role,
+        staffCategory: formData.staffCategory,
+        department: formData.department,
         status: formData.status,
         emergencyContact: {
           name: formData.emergencyContact?.name?.trim() || '',
@@ -447,6 +453,12 @@ export default function TeacherProfile() {
                     </div>
                   </div>
                 ) : null}
+
+                <div>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">Department</p>
+                  <div className="text-[15px] text-slate-800">{staff.department || 'Unassigned'}</div>
+                  <div className="mt-1 text-sm capitalize text-slate-500">{staff.staffCategory || staff.role || 'staff'}</div>
+                </div>
 
                 {!staff.email && !staff.phone && !staff.emergencyContact?.name && !joinedDate ? (
                   <EmptyCardText>No personal details have been added yet.</EmptyCardText>

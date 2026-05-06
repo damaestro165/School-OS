@@ -26,6 +26,20 @@ exports.markAttendance = async (req, res, next) => {
     await ensureSessionIds(session, schoolId);
     await ensureStudentIds((records || []).map((record) => record.student), schoolId);
 
+    // Teachers can only mark attendance for classes they are the class teacher of
+    if (req.user.role === 'teacher') {
+      const cls = await prisma.class.findFirst({
+        where: { id: classId, schoolId },
+        select: { classTeacherId: true },
+      });
+      if (!cls || cls.classTeacherId !== req.user.id) {
+        return res.status(403).json({
+          success: false,
+          error: 'Only the assigned class teacher can mark attendance for this class',
+        });
+      }
+    }
+
     const attendanceDate = new Date(date);
     attendanceDate.setHours(0, 0, 0, 0);
 

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Eye, FileCheck2, Filter, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Eye, FileCheck2, Filter, RefreshCw, Save } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Select } from '../../components/common/Input';
 import { toast } from '../../hooks/use-toast';
 import { resultService, settingsService } from '../../services';
+import { studentService } from '../../services';
+import useAuthStore from '../../store/authStore';
 
 function formatDate(value) {
   if (!value) return 'Not available';
@@ -26,7 +28,199 @@ function calculateAverage(scores = [], fallback = 0) {
   return Number((total / scores.length).toFixed(1));
 }
 
-export default function ResultsReview() {
+function TeacherScoreSheets() {
+  const user = useAuthStore((state) => state.user);
+  const [settingsData, setSettingsData] = useState({ school: null, sessions: [], classes: [], subjects: [] });
+  const [students, setStudents] = useState([]);
+  const [existingResults, setExistingResults] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState('');
+  const [filters, setFilters] = useState({ classId: '', session: '', term: 'First Term', subjectId: '' });
+  const [scores, setScores] = useState({});
+
+  const teacherClasses = useMemo(() => {
+    const classes = settingsData.classes || [];
+    return classes.filter((cls) =>
+      cls.classTeacher?._id === user?._id ||
+      (user?.assignedClasses || []).some((item) => item._id === cls._id)
+    );
+  }, [settingsData.classes, user]);
+
+  const teacherSubjects = useMemo(() => user?.subjects?.length ? user.subjects : settingsData.subjects || [], [user, settingsData.subjects]);
+
+  const classStudents = useMemo(
+    () => students.filter((student) => student.class?._id === filters.classId && student.status === 'active'),
+    [students, filters.classId]
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    const bootstrap = async () => {
+      try {
+        const [settingsRes, studentsRes] = await Promise.all([
+          settingsService.getSettings(),
+          studentService.getAll({ limit: 500 }),
+        ]);
+        if (!mounted) return;
+        const data = settingsRes.data || { school: null, sessions: [], classes: [], subjects: [] };
+        const defaultClass = (data.classes || []).find((cls) =>
+          cls.classTeacher?._id === user?._id || (user?.assignedClasses || []).some((item) => item._id === cls._id)
+        )?._id || '';
+        const defaultSubject = (user?.subjects || [])[0]?._id || (data.subjects || [])[0]?._id || '';
+        const nextFilters = {
+          classId: defaultClass,
+          session: data.school?.currentSession?._id || data.school?.currentSession || data.sessions?.[0]?._id || '',
+          term: data.school?.currentTerm || 'First Term',
+          subjectId: defaultSubject,
+        };
+        setSettingsData(data);
+        setStudents(studentsRes.data || []);
+        setFilters(nextFilters);
+      } catch (err) {
+        toast({
+          variant: 'destructive',
+          title: 'Unable to load score sheets',
+          description: err.response?.data?.error || 'Score sheet data could not be loaded.',
+        });
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+    bootstrap();
+    return () => { mounted = false; };
+  }, [user]);
+
+  useEffect(() => {
+    if (!filters.classId || !filters.session || !filters.term) return;
+    resultService.getClassResults(filters.classId, { session: filters.session, term: filters.term })
+      .then((res) => setExistingResults(res.data || []))
+      .catch(() => setExistingResults([]));
+  }, [filters.classId, filters.session, filters.term]);
+
+  useEffect(() => {
+    const nextScores = {};
+    classStudents.forEach((student) => {
+      const result = existingResults.find((item) => item.student?._id === student._id);
+      const subjectScore = result?.scores?.find((score) => score.subject?._id === filters.subjectId);
+      nextScores[student._id] = {
+        ca: subjectScore?.ca ?? '',
+        exam: subjectScore?.exam ?? '',
+        comment: result?.comment || '',
+      };
+    });
+    setScores(nextScores);
+  }, [classStudents, existingResults, filters.subjectId]);
+
+  const updateScore = (studentId, key, value) => {
+    setScores((current) => ({ ...current, [studentId]: { ...(current[studentId] || {}), [key]: value } }));
+  };
+
+  const saveStudentScore = async (student) => {
+    const score = scores[student._id] || {};
+    try {
+      setSavingId(student._id);
+      await resultService.saveResult({
+        student: student._id,
+        session: filters.session,
+        term: filters.term,
+        classId: filters.classId,
+        comment: score.comment || '',
+        scores: [
+          {
+            subject: filters.subjectId,
+            ca: Number(score.ca || 0),
+            exam: Number(score.exam || 0),
+          },
+        ],
+      });
+      toast({ variant: 'success', title: 'Score saved', description: `${student.firstName} ${student.lastName}'s score was submitted for review.` });
+      const res = await resultService.getClassResults(filters.classId, { session: filters.session, term: filters.term });
+      setExistingResults(res.data || []);
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Score save failed',
+        description: err.response?.data?.error || 'The score could not be submitted.',
+      });
+    } finally {
+      setSavingId('');
+    }
+  };
+
+  if (loading) return <div className="p-10 text-center text-slate-500">Loading score sheets...</div>;
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div>
+        <h1 className="text-3xl font-heading font-extrabold text-slate-900">Score Sheets & Results</h1>
+        <p className="mt-1 text-base text-slate-500">Enter scores for your assigned subject and class.</p>
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <Select label="Class" value={filters.classId} onChange={(e) => setFilters((current) => ({ ...current, classId: e.target.value }))}>
+            {teacherClasses.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+          </Select>
+          <Select label="Subject" value={filters.subjectId} onChange={(e) => setFilters((current) => ({ ...current, subjectId: e.target.value }))}>
+            {teacherSubjects.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+          </Select>
+          <Select label="Session" value={filters.session} onChange={(e) => setFilters((current) => ({ ...current, session: e.target.value }))}>
+            {settingsData.sessions.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+          </Select>
+          <Select label="Term" value={filters.term} onChange={(e) => setFilters((current) => ({ ...current, term: e.target.value }))}>
+            <option value="First Term">First Term</option>
+            <option value="Second Term">Second Term</option>
+            <option value="Third Term">Third Term</option>
+          </Select>
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 p-6">
+          <h2 className="text-xl font-heading font-extrabold text-slate-900">Class Score Sheet</h2>
+          <p className="mt-1 text-sm text-slate-500">{classStudents.length} active student(s)</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Student</th>
+                <th className="px-4 py-3">CA / 40</th>
+                <th className="px-4 py-3">Exam / 60</th>
+                <th className="px-4 py-3">Total</th>
+                <th className="px-4 py-3">Comment</th>
+                <th className="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {classStudents.length > 0 ? classStudents.map((student) => {
+                const score = scores[student._id] || {};
+                const total = Number(score.ca || 0) + Number(score.exam || 0);
+                return (
+                  <tr key={student._id}>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-900">{student.firstName} {student.lastName}</p>
+                      <p className="text-xs text-slate-500">{student.studentId || 'No student ID'}</p>
+                    </td>
+                    <td className="px-4 py-3"><input type="number" min="0" max="40" value={score.ca} onChange={(e) => updateScore(student._id, 'ca', e.target.value)} className="w-24 rounded-lg border border-slate-200 px-3 py-2" /></td>
+                    <td className="px-4 py-3"><input type="number" min="0" max="60" value={score.exam} onChange={(e) => updateScore(student._id, 'exam', e.target.value)} className="w-24 rounded-lg border border-slate-200 px-3 py-2" /></td>
+                    <td className="px-4 py-3 font-bold text-slate-900">{total}</td>
+                    <td className="px-4 py-3"><input value={score.comment} onChange={(e) => updateScore(student._id, 'comment', e.target.value)} className="w-56 rounded-lg border border-slate-200 px-3 py-2" placeholder="Optional" /></td>
+                    <td className="px-4 py-3"><Button icon={Save} loading={savingId === student._id} onClick={() => saveStudentScore(student)}>Save</Button></td>
+                  </tr>
+                );
+              }) : (
+                <tr><td colSpan="6" className="px-4 py-10 text-center text-slate-500">No active students found for this class.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function AdminResultsReview() {
   const [settingsData, setSettingsData] = useState({ school: null, sessions: [], classes: [] });
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -494,4 +688,9 @@ export default function ResultsReview() {
       ) : null}
     </div>
   );
+}
+
+export default function ResultsReview() {
+  const role = useAuthStore((state) => state.user?.role);
+  return role === 'teacher' ? <TeacherScoreSheets /> : <AdminResultsReview />;
 }

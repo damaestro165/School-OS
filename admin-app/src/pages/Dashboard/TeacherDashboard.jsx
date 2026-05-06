@@ -53,6 +53,7 @@ export default function TeacherDashboard() {
     attendancePercent,
     myClasses = [],
     mySubjects = [],
+    classTeacherOf = [],
     pendingResults = [],
     announcements = [],
     currentTerm = 'Current Term',
