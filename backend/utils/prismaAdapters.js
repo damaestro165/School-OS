@@ -303,6 +303,7 @@ const serializePayment = (payment) => {
           firstName: payment.student.firstName,
           lastName: payment.student.lastName,
           studentId: payment.student.studentId,
+          class: payment.student.class ? serializeClass(payment.student.class) : null,
         }
       : null,
     session: payment.session ? serializeSession(payment.session) : null,

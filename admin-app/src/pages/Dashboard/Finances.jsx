@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CreditCard, Landmark, Pencil, ReceiptText, Wallet } from 'lucide-react';
+import { CreditCard, Download, Landmark, Pencil, ReceiptText, Wallet } from 'lucide-react';
 import Input from '../../components/common/Input';
 import { Select, Textarea } from '../../components/common/Input';
 import Button from '../../components/common/Button';
@@ -9,6 +9,16 @@ import { feeService, settingsService, studentService } from '../../services';
 
 function formatCurrency(value) {
   return `$${Number(value || 0).toLocaleString()}`;
+}
+
+function downloadBlob(content, filename, type = 'text/html') {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.URL.revokeObjectURL(url);
 }
 
 export default function Finances() {
@@ -22,6 +32,7 @@ export default function Finances() {
   const [filters, setFilters] = useState({ session: '', term: '' });
   const [feeForm, setFeeForm] = useState({ session: '', term: 'First Term', class: '', amount: '', description: 'School Fees' });
   const [paymentForm, setPaymentForm] = useState({ student: '', session: '', term: 'First Term', amount: '', paymentMethod: 'Cash', notes: '' });
+  const [studentSearch, setStudentSearch] = useState('');
   const [savingFee, setSavingFee] = useState(false);
   const [savingPayment, setSavingPayment] = useState(false);
   const [editingFeeId, setEditingFeeId] = useState('');
@@ -68,6 +79,10 @@ export default function Finances() {
       session: current.session || defaultSessionId,
       term: current.term || defaultTerm,
     }));
+    if (!studentSearch && defaultStudentId) {
+      const defaultStudent = (studentsRes.data || []).find((student) => student._id === defaultStudentId);
+      if (defaultStudent) setStudentSearch(`${defaultStudent.firstName} ${defaultStudent.lastName}`);
+    }
   };
 
   useEffect(() => {
@@ -107,6 +122,20 @@ export default function Finances() {
   const totalCollected = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const totalOutstanding = outstanding.reduce((sum, row) => sum + Number(row.outstanding || 0), 0);
   const outstandingStudents = useMemo(() => new Set(outstanding.map((row) => row.student?._id)).size, [outstanding]);
+  const selectedPaymentStudent = useMemo(
+    () => students.find((student) => student._id === paymentForm.student) || null,
+    [students, paymentForm.student]
+  );
+  const studentSuggestions = useMemo(() => {
+    const query = studentSearch.trim().toLowerCase();
+    if (!query) return students.slice(0, 8);
+    return students
+      .filter((student) => {
+        const haystack = `${student.firstName} ${student.lastName} ${student.studentId || ''} ${student.class?.name || ''}`.toLowerCase();
+        return haystack.includes(query);
+      })
+      .slice(0, 8);
+  }, [students, studentSearch]);
   const activeSessionOptions = useMemo(() => {
     const currentId = settingsData.school?.currentSession?._id || settingsData.school?.currentSession;
     const currentSession = (settingsData.sessions || []).find((session) => session._id === currentId) || (settingsData.sessions || [])[0];
@@ -171,6 +200,7 @@ export default function Finances() {
           <hr style="margin: 24px 0;" />
           <p><strong>Student:</strong> ${payment.student?.firstName || ''} ${payment.student?.lastName || ''}</p>
           <p><strong>Student ID:</strong> ${payment.student?.studentId || 'Not available'}</p>
+          <p><strong>Class:</strong> ${payment.student?.class?.name || 'Not available'}</p>
           <p><strong>Session:</strong> ${payment.session?.name || 'Not available'}</p>
           <p><strong>Term:</strong> ${payment.term}</p>
           <p><strong>Amount:</strong> ${formatCurrency(payment.amount)}</p>
@@ -184,8 +214,71 @@ export default function Finances() {
     receiptWindow.print();
   };
 
+  const buildReceiptHtml = (payment) => {
+    const school = settingsData.school || {};
+    const studentName = `${payment.student?.firstName || ''} ${payment.student?.lastName || ''}`.trim();
+    return `
+      <html>
+        <head>
+          <title>Receipt ${payment.receiptNumber}</title>
+          <style>
+            body { font-family: Arial, sans-serif; color: #0f172a; padding: 32px; }
+            .receipt { max-width: 760px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; }
+            .header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 1px solid #e2e8f0; padding-bottom: 20px; }
+            h1 { margin: 0; font-size: 24px; }
+            .muted { color: #64748b; font-size: 13px; }
+            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 24px; }
+            .box { background: #f8fafc; border-radius: 12px; padding: 14px; }
+            .label { color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+            .value { margin-top: 6px; font-weight: 700; }
+            .amount { margin-top: 24px; border-radius: 14px; background: #eff6ff; color: #1d4ed8; padding: 18px; font-size: 28px; font-weight: 800; text-align: right; }
+          </style>
+        </head>
+        <body>
+          <div class="receipt">
+            <div class="header">
+              <div>
+                <h1>${school.name || 'School OS'} Receipt</h1>
+                <p class="muted">${school.address || ''}</p>
+                <p class="muted">${school.email || ''} ${school.phone ? `- ${school.phone}` : ''}</p>
+              </div>
+              <div style="text-align:right">
+                <p class="label">Receipt Number</p>
+                <p class="value">${payment.receiptNumber || 'Not available'}</p>
+                <p class="muted">${payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString() : new Date().toLocaleDateString()}</p>
+              </div>
+            </div>
+            <div class="grid">
+              <div class="box"><div class="label">Student</div><div class="value">${studentName || 'Student'}</div></div>
+              <div class="box"><div class="label">Student ID</div><div class="value">${payment.student?.studentId || 'Not available'}</div></div>
+              <div class="box"><div class="label">Class</div><div class="value">${payment.student?.class?.name || 'Not available'}</div></div>
+              <div class="box"><div class="label">Session / Term</div><div class="value">${payment.session?.name || 'Session'} / ${payment.term || 'Term'}</div></div>
+              <div class="box"><div class="label">Payment Method</div><div class="value">${payment.paymentMethod || 'Not available'}</div></div>
+              <div class="box"><div class="label">Recorded By</div><div class="value">${payment.recordedBy ? `${payment.recordedBy.firstName} ${payment.recordedBy.lastName}` : 'School'}</div></div>
+            </div>
+            <div class="amount">${formatCurrency(payment.amount)}</div>
+            <p class="muted">${payment.notes || ''}</p>
+          </div>
+        </body>
+      </html>
+    `;
+  };
+
+  const downloadReceipt = (payment) => {
+    const filename = `receipt-${payment.receiptNumber || payment._id}.html`;
+    downloadBlob(buildReceiptHtml(payment), filename);
+  };
+
   const handleRecordPayment = async (event) => {
     event.preventDefault();
+    if (!paymentForm.student) {
+      toast({
+        variant: 'destructive',
+        title: 'Select a student',
+        description: 'Choose a student from the suggestion list before recording payment.',
+      });
+      return;
+    }
     try {
       setSavingPayment(true);
       await feeService.recordPayment({
@@ -303,11 +396,50 @@ export default function Finances() {
                 <p className="mt-1 text-sm text-slate-500">Post a payment against a student for the active session and term.</p>
               </div>
               <div className="grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
-                <Select label="Student" value={paymentForm.student} onChange={(event) => setPaymentForm((current) => ({ ...current, student: event.target.value }))}>
-                  {students.map((student) => (
-                    <option key={student._id} value={student._id}>{student.firstName} {student.lastName}</option>
-                  ))}
-                </Select>
+                <div className="relative mb-4 space-y-2">
+                  <label className="text-slate-700 font-medium">Student</label>
+                  <input
+                    type="text"
+                    value={studentSearch}
+                    onChange={(event) => {
+                      setStudentSearch(event.target.value);
+                      setPaymentForm((current) => ({ ...current, student: '' }));
+                    }}
+                    placeholder="Type student name or ID..."
+                    className="flex h-10 w-full rounded-md border border-input bg-slate-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                  />
+                  {selectedPaymentStudent ? (
+                    <p className="text-xs font-medium text-slate-500">
+                      Selected: {selectedPaymentStudent.firstName} {selectedPaymentStudent.lastName} - {selectedPaymentStudent.class?.name || 'No class'}
+                    </p>
+                  ) : null}
+                  {studentSearch && !paymentForm.student ? (
+                    <div className="absolute left-0 right-0 top-[72px] z-30 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                      {studentSuggestions.length > 0 ? studentSuggestions.map((student) => (
+                        <button
+                          key={student._id}
+                          type="button"
+                          onClick={() => {
+                            setPaymentForm((current) => ({ ...current, student: student._id }));
+                            setStudentSearch(`${student.firstName} ${student.lastName}`);
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50"
+                        >
+                          <span>
+                            <span className="font-semibold text-slate-900">{student.firstName} {student.lastName}</span>
+                            <span className="ml-2 text-xs text-slate-500">{student.studentId || 'No ID'}</span>
+                          </span>
+                          <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">
+                            {student.class?.name || 'No class'}
+                          </span>
+                        </button>
+                      )) : (
+                        <p className="px-3 py-3 text-sm text-slate-500">No matching students found.</p>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+                <Input label="Class" value={selectedPaymentStudent?.class?.name || ''} readOnly placeholder="Select a student first" />
                 <Input label="Amount" type="number" value={paymentForm.amount} onChange={(event) => setPaymentForm((current) => ({ ...current, amount: event.target.value }))} />
                 <Select label="Session" value={paymentForm.session} onChange={(event) => setPaymentForm((current) => ({ ...current, session: event.target.value }))}>
                   {activeSessionOptions.map((session) => (
@@ -414,8 +546,9 @@ export default function Finances() {
               <tr>
                 <th className="px-6 py-4">Student</th>
                 <th className="px-6 py-4">Session</th>
-                <th className="px-6 py-4">Method</th>
-                <th className="px-6 py-4">Receipt</th>
+                  <th className="px-6 py-4">Class</th>
+                  <th className="px-6 py-4">Method</th>
+                  <th className="px-6 py-4">Receipt No.</th>
                   <th className="px-6 py-4">Amount</th>
                   <th className="px-6 py-4">Receipt</th>
                 </tr>
@@ -428,11 +561,15 @@ export default function Finances() {
                     <p className="text-xs text-slate-500">{payment.student?.studentId}</p>
                   </td>
                   <td className="px-6 py-4 text-slate-600">{payment.session?.name || payment.term}</td>
+                  <td className="px-6 py-4 text-slate-600">{payment.student?.class?.name || 'No class'}</td>
                   <td className="px-6 py-4"><Badge variant="gray">{payment.paymentMethod}</Badge></td>
                   <td className="px-6 py-4 text-slate-600">{payment.receiptNumber}</td>
                   <td className="px-6 py-4 font-semibold text-slate-900">{formatCurrency(payment.amount)}</td>
                   <td className="px-6 py-4">
-                    <button onClick={() => printReceipt(payment)} className="text-blue-600 hover:text-blue-700">
+                    <button onClick={() => downloadReceipt(payment)} className="mr-3 inline-flex items-center gap-1 text-blue-600 hover:text-blue-700">
+                      <Download size={14} /> Download
+                    </button>
+                    <button onClick={() => printReceipt(payment)} className="text-slate-500 hover:text-slate-700">
                       Print
                     </button>
                   </td>

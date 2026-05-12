@@ -19,7 +19,13 @@ const feeInclude = {
 };
 
 const paymentInclude = {
-  student: true,
+  student: {
+    include: {
+      class: {
+        include: { classTeacher: true },
+      },
+    },
+  },
   session: {
     include: { terms: true },
   },

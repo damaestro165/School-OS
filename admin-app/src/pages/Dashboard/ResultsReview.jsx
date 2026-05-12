@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Eye, FileCheck2, Filter, RefreshCw, Save } from 'lucide-react';
+import { CheckCircle2, Download, Eye, FileCheck2, Filter, RefreshCw, Save } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Select } from '../../components/common/Input';
 import { toast } from '../../hooks/use-toast';
@@ -453,6 +453,25 @@ function AdminResultsReview() {
     }
   };
 
+  const handleDownloadResult = async (result) => {
+    try {
+      const blob = await resultService.downloadReportCard(result._id);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const studentId = result.student?.studentId || result._id;
+      link.href = url;
+      link.download = `report-card-${studentId}.pdf`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Download failed',
+        description: err.response?.data?.error || 'The result could not be downloaded.',
+      });
+    }
+  };
+
   const sessions = useMemo(() => {
     const currentId = settingsData.school?.currentSession?._id || settingsData.school?.currentSession;
     const currentSession = (settingsData.sessions || []).find((session) => session._id === currentId) || (settingsData.sessions || [])[0];
@@ -635,6 +654,14 @@ function AdminResultsReview() {
                             View
                           </Button>
                           <Button
+                            variant="outline"
+                            icon={Download}
+                            className="font-semibold"
+                            onClick={() => handleDownloadResult(result)}
+                          >
+                            Download
+                          </Button>
+                          <Button
                             variant="primary"
                             icon={CheckCircle2}
                             className="font-semibold"
@@ -679,7 +706,10 @@ function AdminResultsReview() {
                   {detailResult.student?.firstName} {detailResult.student?.lastName} - {detailResult.class?.name || 'Class not set'}
                 </p>
               </div>
-              <button onClick={() => setDetailResult(null)} className="rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100">Close</button>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" icon={Download} onClick={() => handleDownloadResult(detailResult)}>Download</Button>
+                <button onClick={() => setDetailResult(null)} className="rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100">Close</button>
+              </div>
             </div>
             <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-3">
               <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs uppercase tracking-wide text-slate-400">Session</p><p className="mt-1 font-semibold text-slate-900">{detailResult.session?.name || 'Not set'}</p></div>
