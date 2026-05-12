@@ -8,6 +8,7 @@ const {
   approveResult,
   bulkApproveResults,
   requestResultRevision,
+  getTeacherRevisionRequests,
   getPendingResults,
   getStudentResults,
   getClassResults,
@@ -16,6 +17,7 @@ const {
 
 router.post('/', protect, authorize('admin', 'teacher'), ...validate(resultValidators.createOrUpdate), createOrUpdateResult);
 router.get('/pending', protect, authorize('admin'), getPendingResults);
+router.get('/revision-requests', protect, authorize('teacher'), getTeacherRevisionRequests);
 router.put('/approve-bulk', protect, authorize('admin'), ...validate(resultValidators.bulkApprove), bulkApproveResults);
 router.put('/:id/approve', protect, authorize('admin'), ...validate(resultValidators.resultParam), approveResult);
 router.put('/:id/request-revision', protect, authorize('admin'), ...validate(resultValidators.requestRevision), requestResultRevision);

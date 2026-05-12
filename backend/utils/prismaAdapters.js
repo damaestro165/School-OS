@@ -321,6 +321,10 @@ const serializeAttendance = (attendance) => {
     term: toTermLabel(attendance.term),
     date: attendance.date,
     markedBy: attendance.markedBy ? serializeUserLite(attendance.markedBy) : null,
+    isApproved: Boolean(attendance.isApproved),
+    approvedBy: attendance.approvedBy ? serializeUserLite(attendance.approvedBy) : (attendance.approvedById || null),
+    reviewStatus: attendance.reviewStatus || (attendance.isApproved ? 'approved' : 'pending'),
+    reviewNote: attendance.reviewNote || '',
     records: Array.isArray(attendance.records)
       ? attendance.records.map((record) => ({
           student: record.student

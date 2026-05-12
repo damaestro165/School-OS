@@ -17,8 +17,17 @@ import {
   Users,
 } from 'lucide-react';
 import TeacherFormModal from '../../components/teachers/TeacherFormModal';
-import { teacherService } from '../../services';
-import { isValidEmail, isValidPhone } from '../../utils/validation';
+import { settingsService, teacherService } from '../../services';
+import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErrors } from '../../utils/validation';
+
+const STAFF_DEPARTMENTS = ['Teaching', 'Administration', 'Bursary', 'Transport', 'Health', 'Security', 'Operations'];
+const STAFF_CATEGORIES = ['teacher', 'administrator', 'accountant', 'support'];
+const CATEGORY_PERMISSIONS = {
+  teacher: ['attendance.mark', 'results.enter', 'announcements.read'],
+  administrator: ['staff.manage', 'academics.manage', 'announcements.manage', 'reports.view'],
+  accountant: ['fees.manage', 'payments.record', 'reports.finance'],
+  support: ['announcements.read'],
+};
 
 function formatDate(value) {
   if (!value) return '';
@@ -128,6 +137,7 @@ export default function TeacherProfile() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [academicOptions, setAcademicOptions] = useState({ classes: [], subjects: [], departments: [] });
   const [formErrors, setFormErrors] = useState({});
   const [formData, setFormData] = useState({
     firstName: '',
@@ -138,6 +148,9 @@ export default function TeacherProfile() {
     staffCategory: 'teacher',
     department: 'Teaching',
     status: 'active',
+    subjects: [],
+    assignedClasses: [],
+    classTeacherClasses: [],
     emergencyContact: { name: '', relationship: '', phone: '' },
     employmentHistory: [],
     documents: [],
@@ -149,11 +162,19 @@ export default function TeacherProfile() {
       try {
         setLoading(true);
         setError('');
-        const res = await teacherService.getById(id);
-        setStaff(res?.data || res || null);
+        const [staffRes, settingsRes] = await Promise.all([
+          teacherService.getById(id),
+          settingsService.getSettings(),
+        ]);
+        setStaff(staffRes?.data || staffRes || null);
+        setAcademicOptions({
+          classes: settingsRes.data?.classes || [],
+          subjects: settingsRes.data?.subjects || [],
+          departments: settingsRes.data?.departments || [],
+        });
       } catch (err) {
         console.error(err);
-        setError(err.response?.data?.error || 'Staff profile could not be loaded.');
+        setError(extractApiErrorMessage(err, 'Staff profile could not be loaded.'));
         setStaff(null);
       } finally {
         setLoading(false);
@@ -167,6 +188,13 @@ export default function TeacherProfile() {
   const qualifications = useMemo(() => buildQualifications(staff), [staff]);
   const documents = useMemo(() => buildDocuments(staff), [staff]);
   const recentActivity = useMemo(() => buildRecentActivity(staff), [staff]);
+  const departmentOptions = useMemo(() => {
+    return Array.from(new Set([
+      ...STAFF_DEPARTMENTS,
+      ...(academicOptions.departments || []).map((item) => item.name),
+      staff?.department,
+    ].filter(Boolean))).sort();
+  }, [academicOptions.departments, staff?.department]);
 
   const initials = `${staff?.firstName?.[0] || ''}${staff?.lastName?.[0] || ''}`.trim() || 'T';
   const staffIdString = staff?._id ? `TCH-${staff._id.slice(-4).toUpperCase()}` : '';
@@ -188,6 +216,9 @@ export default function TeacherProfile() {
       staffCategory: staff.staffCategory || staff.role || 'teacher',
       department: staff.department || 'Teaching',
       status: staff.status || 'active',
+      subjects: (staff.subjects || []).map((item) => item._id),
+      assignedClasses: (staff.assignedClasses || []).map((item) => item._id),
+      classTeacherClasses: (staff.classTeacherClasses || []).map((item) => item._id),
       emergencyContact: staff.emergencyContact || { name: '', relationship: '', phone: '' },
       employmentHistory: Array.isArray(staff.employmentHistory)
         ? staff.employmentHistory.map((item) => ({
@@ -228,11 +259,15 @@ export default function TeacherProfile() {
         firstName: formData.firstName.trim(),
         lastName: formData.lastName.trim(),
         email: formData.email.trim(),
-        phone: formData.phone.trim(),
+        phone: formData.phone?.trim() || '',
         role: formData.role,
         staffCategory: formData.staffCategory,
         department: formData.department,
         status: formData.status,
+        subjects: formData.subjects || [],
+        assignedClasses: formData.assignedClasses || [],
+        classTeacherClasses: formData.classTeacherClasses || [],
+        permissions: formData.permissions || [],
         emergencyContact: {
           name: formData.emergencyContact?.name?.trim() || '',
           relationship: formData.emergencyContact?.relationship?.trim() || '',
@@ -253,7 +288,8 @@ export default function TeacherProfile() {
       setIsEditModalOpen(false);
     } catch (err) {
       console.error(err);
-      setFormErrors({ submit: err.response?.data?.error || 'Unable to update this profile right now.' });
+      const apiErrors = mapApiValidationErrors(err.response?.data);
+      setFormErrors({ submit: extractApiErrorMessage(err, 'Unable to update this profile right now.'), ...apiErrors });
     } finally {
       setSubmitting(false);
     }
@@ -695,6 +731,11 @@ export default function TeacherProfile() {
         docUploading={false}
         onSubmit={handleSaveProfile}
         onUploadDocument={handleFileUpload}
+        subjectOptions={academicOptions.subjects}
+        classOptions={academicOptions.classes}
+        departmentOptions={departmentOptions}
+        categoryOptions={STAFF_CATEGORIES}
+        permissionPresets={CATEGORY_PERMISSIONS}
       />
     </>
   );

@@ -48,6 +48,12 @@ function TeacherScoreSheets() {
   }, [settingsData.classes, user]);
 
   const teacherSubjects = useMemo(() => user?.subjects?.length ? user.subjects : settingsData.subjects || [], [user, settingsData.subjects]);
+  const activeSessionOptions = useMemo(() => {
+    const currentId = settingsData.school?.currentSession?._id || settingsData.school?.currentSession;
+    const currentSession = (settingsData.sessions || []).find((session) => session._id === currentId) || (settingsData.sessions || [])[0];
+    return currentSession ? [currentSession] : [];
+  }, [settingsData]);
+  const activeTermOptions = useMemo(() => [settingsData.school?.currentTerm || 'First Term'], [settingsData.school?.currentTerm]);
 
   const classStudents = useMemo(
     () => students.filter((student) => student.class?._id === filters.classId && student.status === 'active'),
@@ -199,12 +205,10 @@ function TeacherScoreSheets() {
             {teacherSubjects.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
           </Select>
           <Select label="Session" value={filters.session} onChange={(e) => setFilters((current) => ({ ...current, session: e.target.value }))}>
-            {settingsData.sessions.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+            {activeSessionOptions.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
           </Select>
           <Select label="Term" value={filters.term} onChange={(e) => setFilters((current) => ({ ...current, term: e.target.value }))}>
-            <option value="First Term">First Term</option>
-            <option value="Second Term">Second Term</option>
-            <option value="Third Term">Third Term</option>
+            {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
           </Select>
         </div>
       </section>
@@ -449,7 +453,12 @@ function AdminResultsReview() {
     }
   };
 
-  const sessions = settingsData.sessions || [];
+  const sessions = useMemo(() => {
+    const currentId = settingsData.school?.currentSession?._id || settingsData.school?.currentSession;
+    const currentSession = (settingsData.sessions || []).find((session) => session._id === currentId) || (settingsData.sessions || [])[0];
+    return currentSession ? [currentSession] : [];
+  }, [settingsData]);
+  const terms = useMemo(() => [settingsData.school?.currentTerm || 'First Term'], [settingsData.school?.currentTerm]);
   const classes = settingsData.classes || [];
   const totalPending = results.length;
   const affectedClasses = useMemo(() => new Set(results.map((item) => item.class?._id || item.class?.name)).size, [results]);
@@ -512,7 +521,6 @@ function AdminResultsReview() {
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Select label="Session" value={filters.session} onChange={(e) => handleFilterChange('session', e.target.value)}>
-            <option value="">All Sessions</option>
             {sessions.map((session) => (
               <option key={session._id} value={session._id}>
                 {session.name}
@@ -521,10 +529,7 @@ function AdminResultsReview() {
           </Select>
 
           <Select label="Term" value={filters.term} onChange={(e) => handleFilterChange('term', e.target.value)}>
-            <option value="">All Terms</option>
-            <option value="First Term">First Term</option>
-            <option value="Second Term">Second Term</option>
-            <option value="Third Term">Third Term</option>
+            {terms.map((term) => <option key={term} value={term}>{term}</option>)}
           </Select>
 
           <Select label="Class" value={filters.classId} onChange={(e) => handleFilterChange('classId', e.target.value)}>

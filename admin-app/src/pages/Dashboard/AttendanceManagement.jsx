@@ -19,8 +19,10 @@ export default function AttendanceManagement() {
   const isTeacher = user?.role === 'teacher';
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [approvingId, setApprovingId] = useState('');
   const [settingsData, setSettingsData] = useState({ school: null, classes: [], sessions: [] });
   const [students, setStudents] = useState([]);
+  const [pendingAttendance, setPendingAttendance] = useState([]);
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedSession, setSelectedSession] = useState('');
   const [selectedTerm, setSelectedTerm] = useState('First Term');
@@ -41,6 +43,12 @@ export default function AttendanceManagement() {
     () => students.filter((student) => student.class?._id === selectedClass && student.status === 'active'),
     [students, selectedClass]
   );
+  const activeSessionOptions = useMemo(() => {
+    const currentId = settingsData.school?.currentSession?._id || settingsData.school?.currentSession;
+    const currentSession = (settingsData.sessions || []).find((session) => session._id === currentId) || (settingsData.sessions || [])[0];
+    return currentSession ? [currentSession] : [];
+  }, [settingsData]);
+  const activeTermOptions = useMemo(() => [settingsData.school?.currentTerm || 'First Term'], [settingsData.school?.currentTerm]);
 
   const loadAttendanceHistory = async (classId, sessionId, termValue, dateValue, classStudents) => {
     if (!classId) return;
@@ -81,6 +89,16 @@ export default function AttendanceManagement() {
     setSummary(res.data || { present: 0, absent: 0, total: 0, averageAttendance: 0, classes: [] });
   };
 
+  const loadPendingAttendance = async (sessionId, termValue, classId) => {
+    if (isTeacher) return;
+    const res = await attendanceService.getPending({
+      session: sessionId || undefined,
+      term: termValue || undefined,
+      classId: classId || undefined,
+    });
+    setPendingAttendance(res.data || []);
+  };
+
   useEffect(() => {
     const bootstrap = async () => {
       try {
@@ -99,13 +117,16 @@ export default function AttendanceManagement() {
           ? (settingsPayload.classes || []).filter((cls) => cls.classTeacher?._id === user?._id)
           : settingsPayload.classes || [];
 
-        const defaultClass = teacherClasses[0]?._id || '';
+        const defaultClass = isTeacher ? teacherClasses[0]?._id || '' : '';
         const defaultSession = settingsPayload.school?.currentSession?._id || settingsPayload.school?.currentSession || settingsPayload.sessions?.[0]?._id || '';
         const defaultTerm = settingsPayload.school?.currentTerm || 'First Term';
         setSelectedClass(defaultClass);
         setSelectedSession(defaultSession);
         setSelectedTerm(defaultTerm);
-        await loadSummary(defaultSession, defaultTerm, defaultClass);
+        await Promise.all([
+          loadSummary(defaultSession, defaultTerm, defaultClass),
+          loadPendingAttendance(defaultSession, defaultTerm, defaultClass),
+        ]);
       } catch (err) {
         toast({
           variant: 'destructive',
@@ -121,6 +142,12 @@ export default function AttendanceManagement() {
   }, []);
 
   useEffect(() => {
+    if (!isTeacher) {
+      loadPendingAttendance(selectedSession, selectedTerm, selectedClass).catch(() => {});
+      loadSummary(selectedSession, selectedTerm, selectedClass).catch(() => {});
+      return;
+    }
+
     if (!selectedClass) {
       setRecords([]);
       return;
@@ -135,7 +162,7 @@ export default function AttendanceManagement() {
       });
     });
     loadSummary(selectedSession, selectedTerm, selectedClass).catch(() => {});
-  }, [selectedClass, selectedSession, selectedTerm, selectedDate, students]);
+  }, [selectedClass, selectedSession, selectedTerm, selectedDate, students, isTeacher]);
 
   const updateStatus = (studentId, status) => {
     setRecords((current) => current.map((record) => (record.student === studentId ? { ...record, status } : record)));
@@ -173,6 +200,30 @@ export default function AttendanceManagement() {
     }
   };
 
+  const handleApprove = async (attendanceId) => {
+    try {
+      setApprovingId(attendanceId);
+      await attendanceService.approve(attendanceId);
+      toast({
+        variant: 'success',
+        title: 'Attendance approved',
+        description: 'The attendance register is now official.',
+      });
+      await Promise.all([
+        loadPendingAttendance(selectedSession, selectedTerm, selectedClass),
+        loadSummary(selectedSession, selectedTerm, selectedClass),
+      ]);
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Approval failed',
+        description: err.response?.data?.error || 'Attendance could not be approved.',
+      });
+    } finally {
+      setApprovingId('');
+    }
+  };
+
   if (loading) {
     return <div className="p-8 text-center text-slate-500">Loading attendance tools...</div>;
   }
@@ -202,9 +253,9 @@ export default function AttendanceManagement() {
           <h1 className="flex items-center gap-2 text-2xl font-heading font-extrabold text-slate-800">
             Attendance Management <CalendarCheck2 className="text-blue-500" size={24} />
           </h1>
-          <p className="mt-1 text-sm text-slate-500">{isTeacher ? 'Mark attendance for your class.' : 'Record daily class attendance and review recent class registers.'}</p>
+          <p className="mt-1 text-sm text-slate-500">{isTeacher ? 'Submit attendance for admin approval.' : 'Approve submitted attendance registers before they become official.'}</p>
         </div>
-        <Button onClick={handleSubmit} loading={saving}>Save Attendance</Button>
+        {isTeacher ? <Button onClick={handleSubmit} loading={saving}>Submit Attendance</Button> : null}
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
@@ -242,7 +293,73 @@ export default function AttendanceManagement() {
         ) : null}
       </section>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+      {!isTeacher ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-heading font-extrabold text-slate-900">Pending Attendance Review</h2>
+              <p className="mt-1 text-sm text-slate-500">Approve class attendance submitted by teachers.</p>
+            </div>
+            <Badge variant="warning">{pendingAttendance.length} pending</Badge>
+          </div>
+
+          <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+            <Select label="Session" value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}>
+              {activeSessionOptions.map((item) => (
+                <option key={item._id} value={item._id}>{item.name}</option>
+              ))}
+            </Select>
+            <Select label="Term" value={selectedTerm} onChange={(event) => setSelectedTerm(event.target.value)}>
+              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
+            </Select>
+            <Select label="Class" value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
+              <option value="">All Classes</option>
+              {availableClasses.map((item) => (
+                <option key={item._id} value={item._id}>{item.name}</option>
+              ))}
+            </Select>
+          </div>
+
+          {pendingAttendance.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Class</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Submitted By</th>
+                    <th className="px-4 py-3">Present</th>
+                    <th className="px-4 py-3">Absent</th>
+                    <th className="px-4 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {pendingAttendance.map((entry) => {
+                    const present = entry.records?.filter((record) => record.status === 'present').length || 0;
+                    const absent = entry.records?.filter((record) => record.status === 'absent').length || 0;
+                    return (
+                      <tr key={entry._id}>
+                        <td className="px-4 py-3 font-semibold text-slate-900">{entry.class?.name || 'Unassigned class'}</td>
+                        <td className="px-4 py-3 text-slate-600">{formatDate(entry.date)}</td>
+                        <td className="px-4 py-3 text-slate-600">{entry.markedBy ? `${entry.markedBy.firstName} ${entry.markedBy.lastName}` : 'Teacher'}</td>
+                        <td className="px-4 py-3 text-emerald-700">{present}</td>
+                        <td className="px-4 py-3 text-red-700">{absent}</td>
+                        <td className="px-4 py-3">
+                          <Button loading={approvingId === entry._id} onClick={() => handleApprove(entry._id)}>Approve</Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No attendance submissions are waiting for approval.</p>
+          )}
+        </section>
+      ) : null}
+
+      {isTeacher ? <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <section className="card p-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
             <Select label="Class" value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
@@ -251,14 +368,12 @@ export default function AttendanceManagement() {
               ))}
             </Select>
             <Select label="Session" value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}>
-              {settingsData.sessions.map((item) => (
+              {activeSessionOptions.map((item) => (
                 <option key={item._id} value={item._id}>{item.name}</option>
               ))}
             </Select>
             <Select label="Term" value={selectedTerm} onChange={(event) => setSelectedTerm(event.target.value)}>
-              <option value="First Term">First Term</option>
-              <option value="Second Term">Second Term</option>
-              <option value="Third Term">Third Term</option>
+              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
             </Select>
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-700">Date</label>
@@ -318,7 +433,7 @@ export default function AttendanceManagement() {
             )}
           </div>
         </section>
-      </div>
+      </div> : null}
     </div>
   );
 }

@@ -42,6 +42,30 @@ const formatCurrency = (value) => Number(value || 0);
 
 const formatAnnouncementPriority = (value = 'GENERAL') => String(value).toLowerCase();
 
+const startOfDay = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+
+const findDateActiveSessionTerm = (sessions = [], today = new Date()) => {
+  const currentDay = startOfDay(today);
+  if (!currentDay) return null;
+
+  for (const session of sessions) {
+    for (const term of session.terms || []) {
+      const start = startOfDay(term.startDate);
+      const end = startOfDay(term.endDate);
+      if (start && end && start <= currentDay && currentDay <= end) {
+        return { sessionId: session.id, termName: term.name };
+      }
+    }
+  }
+
+  return null;
+};
+
 const buildStudentAttendanceSummary = (attendanceRows = [], studentId) => {
   const studentRecords = attendanceRows
     .map((attendance) => {
@@ -108,7 +132,7 @@ exports.getPortalData = async (req, res, next) => {
 exports.getSettings = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
-    const [school, sessions, classes, subjects, departments] = await Promise.all([
+    let [school, sessions, classes, subjects, departments] = await Promise.all([
       prisma.school.findUnique({
         where: { id: schoolId },
         include: {
@@ -136,6 +160,41 @@ exports.getSettings = async (req, res, next) => {
         orderBy: { name: 'asc' },
       }),
     ]);
+
+    const dateActive = findDateActiveSessionTerm(sessions);
+    if (
+      dateActive &&
+      (school?.currentSessionId !== dateActive.sessionId || school?.currentTerm !== dateActive.termName)
+    ) {
+      await prisma.$transaction([
+        prisma.session.updateMany({ where: { schoolId }, data: { isActive: false } }),
+        prisma.session.update({ where: { id: dateActive.sessionId }, data: { isActive: true } }),
+        prisma.school.update({
+          where: { id: schoolId },
+          data: {
+            currentSessionId: dateActive.sessionId,
+            currentTerm: dateActive.termName,
+          },
+        }),
+      ]);
+
+      [school, sessions] = await Promise.all([
+        prisma.school.findUnique({
+          where: { id: schoolId },
+          include: {
+            currentSession: {
+              include: { terms: true },
+            },
+          },
+        }),
+        prisma.session.findMany({
+          where: { schoolId },
+          include: { terms: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+      ]);
+    }
+
     res.status(200).json({
       success: true,
       data: {

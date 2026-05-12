@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
-import { announcementService, settingsService } from '../../services';
+import { announcementService, attendanceService, resultService, settingsService } from '../../services';
 
 export default function Header() {
   const navigate = useNavigate();
@@ -76,24 +76,59 @@ export default function Header() {
           id: item._id,
           title: item.title,
           note: item.audience === 'all' ? 'Announcement' : `Audience: ${item.audience}`,
+          path: '/dashboard/announcements',
         }))
         );
 
+        if (isTeacher) {
+          const revisionRes = await resultService.getRevisionRequests();
+          const revisionItems = (revisionRes.data || []).slice(0, 4).map((item) => ({
+            id: `revision-${item._id}`,
+            title: `Revision requested: ${item.student?.firstName || 'Student'} ${item.student?.lastName || ''}`.trim(),
+            note: item.reviewNote || `${item.class?.name || 'Result'} needs review`,
+            path: '/dashboard/results-review',
+          }));
+
+          announcementItems.unshift(...revisionItems);
+        }
+
         if (isAdmin) {
-          const [dashboardRes, settingsRes] = await Promise.all([
-            settingsService.getDashboardStats(),
+          const [resultsRes, attendanceRes, settingsRes] = await Promise.all([
+            resultService.getPendingResults(),
+            attendanceService.getPending(),
             settingsService.getSettings(),
           ]);
+          const reviewQueue = resultsRes.data || [];
+          const attendanceQueue = attendanceRes.data || [];
+          const pendingResults = reviewQueue.filter((item) => item.reviewStatus === 'pending');
+          const revisionResults = reviewQueue.filter((item) => item.reviewStatus === 'revision_requested');
 
-          const queueItem = dashboardRes.data?.pendingResults?.count
+          const queueItem = pendingResults.length
             ? [{
                 id: 'pending-results',
-                title: `${dashboardRes.data.pendingResults.count} pending result approvals`,
+                title: `${pendingResults.length} pending result approval${pendingResults.length === 1 ? '' : 's'}`,
                 note: 'Admin action required',
+                path: '/dashboard/results-review',
+              }]
+            : [];
+          const revisionItem = revisionResults.length
+            ? [{
+                id: 'revision-results',
+                title: `${revisionResults.length} result revision${revisionResults.length === 1 ? '' : 's'} outstanding`,
+                note: 'Waiting for teacher correction',
+                path: '/dashboard/results-review',
+              }]
+            : [];
+          const attendanceItem = attendanceQueue.length
+            ? [{
+                id: 'pending-attendance',
+                title: `${attendanceQueue.length} attendance submission${attendanceQueue.length === 1 ? '' : 's'} pending`,
+                note: 'Admin approval required',
+                path: '/dashboard/attendance',
               }]
             : [];
 
-          announcementItems.unshift(...queueItem);
+          announcementItems.unshift(...attendanceItem, ...revisionItem, ...queueItem);
           classesList.push(...(settingsRes.data?.classes || []));
         }
 
@@ -233,7 +268,7 @@ export default function Header() {
                 {notifications.length > 0 ? notifications.map((item) => (
                   <DropdownMenuItem
                     key={item.id}
-                    onClick={() => navigate(item.id === 'pending-results' ? '/dashboard/results-review' : '/dashboard/announcements')}
+                    onClick={() => navigate(item.path || (item.id === 'pending-results' ? '/dashboard/results-review' : '/dashboard/announcements'))}
                     className="block cursor-pointer py-3"
                   >
                     <p className="text-sm font-semibold text-slate-900">{item.title}</p>

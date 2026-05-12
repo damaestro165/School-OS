@@ -214,6 +214,30 @@ exports.requestResultRevision = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
+exports.getTeacherRevisionRequests = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const teacherId = req.user.id;
+
+    const revisionRequests = await prisma.result.findMany({
+      where: {
+        schoolId,
+        isApproved: false,
+        reviewStatus: toResultReviewStatusEnum('revision_requested'),
+        OR: [
+          { scores: { some: { enteredById: teacherId } } },
+          { class: { classTeacherId: teacherId } },
+        ],
+      },
+      include: resultInclude,
+      orderBy: { updatedAt: 'desc' },
+      take: 10,
+    });
+
+    res.status(200).json({ success: true, data: revisionRequests.map(serializeResult) });
+  } catch (err) { next(err); }
+};
+
 exports.getPendingResults = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;

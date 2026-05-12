@@ -182,6 +182,7 @@ model User {
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
   announcementsPublished Announcement[]
+  attendanceApproved     Attendance[]              @relation("AttendanceApprovedBy")
   assignedClassLinks     TeacherClassAssignment[]
   attendanceMarked       Attendance[]
   documents              UserDocument[]
@@ -368,8 +369,13 @@ model Attendance {
   term       AcademicTerm
   date       DateTime
   markedById String
+  isApproved Boolean            @default(false)
+  approvedById String?
+  reviewStatus String           @default("pending")
+  reviewNote   String           @default("")
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
+  approvedBy User?              @relation("AttendanceApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
   class      Class              @relation(fields: [classId], references: [id], onDelete: Restrict)
   markedBy   User               @relation(fields: [markedById], references: [id], onDelete: Restrict)
   records    AttendanceRecord[]
@@ -378,6 +384,7 @@ model Attendance {
 
   @@unique([schoolId, classId, date])
   @@index([schoolId, sessionId, term])
+  @@index([schoolId, classId, reviewStatus])
 }
 
 model AttendanceRecord {

@@ -90,6 +90,8 @@ export const feeService = {
 
 export const attendanceService = {
   mark: async (data) => { const res = await api.post('/attendance', data); return res.data; },
+  getPending: async (params) => { const res = await api.get('/attendance/pending', { params }); return res.data; },
+  approve: async (id) => { const res = await api.put(`/attendance/${id}/approve`); return res.data; },
   getSummary: async (params) => { const res = await api.get('/attendance/summary', { params }); return res.data; },
   getClass: async (classId, params) => { const res = await api.get(`/attendance/class/${classId}`, { params }); return res.data; },
   getStudent: async (studentId, params) => { const res = await api.get(`/attendance/student/${studentId}`, { params }); return res.data; },
@@ -104,6 +106,7 @@ export const announcementService = {
 export const resultService = {
   saveResult: async (data) => { const res = await api.post('/results', data); return res.data; },
   getPendingResults: async (params) => { const res = await api.get('/results/pending', { params }); return res.data; },
+  getRevisionRequests: async () => { const res = await api.get('/results/revision-requests'); return res.data; },
   bulkApprove: async (resultIds) => { const res = await api.put('/results/approve-bulk', { resultIds }); return res.data; },
   approve: async (id) => { const res = await api.put(`/results/${id}/approve`); return res.data; },
   requestRevision: async (id, reviewNote) => { const res = await api.put(`/results/${id}/request-revision`, { reviewNote }); return res.data; },

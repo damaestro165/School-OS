@@ -10,6 +10,7 @@ const attendanceInclude = {
     include: { terms: true },
   },
   markedBy: true,
+  approvedBy: true,
   records: {
     include: {
       student: true,
@@ -19,6 +20,10 @@ const attendanceInclude = {
 
 exports.markAttendance = async (req, res, next) => {
   try {
+    if (req.user.role !== 'teacher') {
+      return res.status(403).json({ success: false, error: 'Admins can only approve attendance submissions' });
+    }
+
     const schoolId = req.user.schoolId;
     const { classId, session, term, date, records } = req.body;
 
@@ -26,18 +31,15 @@ exports.markAttendance = async (req, res, next) => {
     await ensureSessionIds(session, schoolId);
     await ensureStudentIds((records || []).map((record) => record.student), schoolId);
 
-    // Teachers can only mark attendance for classes they are the class teacher of
-    if (req.user.role === 'teacher') {
-      const cls = await prisma.class.findFirst({
-        where: { id: classId, schoolId },
-        select: { classTeacherId: true },
+    const cls = await prisma.class.findFirst({
+      where: { id: classId, schoolId },
+      select: { classTeacherId: true },
+    });
+    if (!cls || cls.classTeacherId !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        error: 'Only the assigned class teacher can submit attendance for this class',
       });
-      if (!cls || cls.classTeacherId !== req.user.id) {
-        return res.status(403).json({
-          success: false,
-          error: 'Only the assigned class teacher can mark attendance for this class',
-        });
-      }
     }
 
     const attendanceDate = new Date(date);
@@ -61,6 +63,10 @@ exports.markAttendance = async (req, res, next) => {
             sessionId: session,
             term: toTermEnum(term),
             markedById: req.user.id,
+            isApproved: false,
+            approvedById: null,
+            reviewStatus: 'pending',
+            reviewNote: '',
           },
         });
         await tx.attendanceRecord.createMany({
@@ -84,6 +90,9 @@ exports.markAttendance = async (req, res, next) => {
           term: toTermEnum(term),
           date: attendanceDate,
           markedById: req.user.id,
+          isApproved: false,
+          reviewStatus: 'pending',
+          reviewNote: '',
           records: {
             create: (records || []).map((record) => ({
               studentId: record.student,
@@ -95,7 +104,53 @@ exports.markAttendance = async (req, res, next) => {
       });
     });
 
-    res.status(200).json({ success: true, data: serializeAttendance(attendance), message: 'Attendance marked successfully' });
+    res.status(200).json({ success: true, data: serializeAttendance(attendance), message: 'Attendance submitted for approval' });
+  } catch (err) { next(err); }
+};
+
+exports.approveAttendance = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const updated = await prisma.attendance.updateMany({
+      where: { id: req.params.id, schoolId },
+      data: {
+        isApproved: true,
+        approvedById: req.user.id,
+        reviewStatus: 'approved',
+        reviewNote: '',
+      },
+    });
+
+    if (!updated.count) return res.status(404).json({ success: false, error: 'Attendance submission not found' });
+
+    const attendance = await prisma.attendance.findFirst({
+      where: { id: req.params.id, schoolId },
+      include: attendanceInclude,
+    });
+
+    res.status(200).json({ success: true, data: serializeAttendance(attendance), message: 'Attendance approved' });
+  } catch (err) { next(err); }
+};
+
+exports.getPendingAttendance = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { session, term, classId } = req.query;
+
+    const records = await prisma.attendance.findMany({
+      where: {
+        schoolId,
+        isApproved: false,
+        reviewStatus: 'pending',
+        ...(session ? { sessionId: session } : {}),
+        ...(term ? { term: toTermEnum(term) } : {}),
+        ...(classId ? { classId } : {}),
+      },
+      include: attendanceInclude,
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    res.status(200).json({ success: true, data: records.map(serializeAttendance) });
   } catch (err) { next(err); }
 };
 
@@ -108,6 +163,7 @@ exports.getClassAttendance = async (req, res, next) => {
       where: {
         schoolId,
         classId: req.params.classId,
+        ...(req.user.role === 'admin' ? { isApproved: true } : {}),
         ...(session ? { sessionId: session } : {}),
         ...(term ? { term: toTermEnum(term) } : {}),
         ...((startDate || endDate)
@@ -135,6 +191,7 @@ exports.getStudentAttendance = async (req, res, next) => {
     const allRecords = await prisma.attendance.findMany({
       where: {
         schoolId,
+        isApproved: true,
         ...(session ? { sessionId: session } : {}),
         ...(term ? { term: toTermEnum(term) } : {}),
         records: {
@@ -175,6 +232,7 @@ exports.getAttendanceSummary = async (req, res, next) => {
 
     const where = {
       schoolId,
+      isApproved: true,
       ...(session ? { sessionId: session } : {}),
       ...(term ? { term: toTermEnum(term) } : {}),
       ...(classId ? { classId } : {}),

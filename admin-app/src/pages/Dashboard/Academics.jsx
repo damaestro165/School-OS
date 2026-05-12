@@ -428,6 +428,9 @@ export default function Academics() {
               <Sparkles size={18} className="text-slate-400" />
               <h2 className="text-2xl font-bold text-slate-900">Term Management</h2>
             </div>
+            <p className="mb-5 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700">
+              Terms can be set active manually, and the app will automatically switch to the term whose date window includes today.
+            </p>
             <div className="grid gap-5 lg:grid-cols-3">
               {(activeSession?.terms || defaultTerms).map((term) => {
                 const status = activeSession ? getTermStatus(term, school, activeSession) : 'upcoming';

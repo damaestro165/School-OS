@@ -106,6 +106,12 @@ export default function Finances() {
   const totalCollected = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const totalOutstanding = outstanding.reduce((sum, row) => sum + Number(row.outstanding || 0), 0);
   const outstandingStudents = useMemo(() => new Set(outstanding.map((row) => row.student?._id)).size, [outstanding]);
+  const activeSessionOptions = useMemo(() => {
+    const currentId = settingsData.school?.currentSession?._id || settingsData.school?.currentSession;
+    const currentSession = (settingsData.sessions || []).find((session) => session._id === currentId) || (settingsData.sessions || [])[0];
+    return currentSession ? [currentSession] : [];
+  }, [settingsData]);
+  const activeTermOptions = useMemo(() => [settingsData.school?.currentTerm || 'First Term'], [settingsData.school?.currentTerm]);
 
   const handleCreateFee = async (event) => {
     event.preventDefault();
@@ -218,16 +224,12 @@ export default function Finances() {
         </div>
         <div className="flex items-center gap-3">
           <Select value={filters.session} onChange={(event) => setFilters((current) => ({ ...current, session: event.target.value }))} className="mb-0 min-w-[180px]">
-            <option value="">All Sessions</option>
-            {settingsData.sessions.map((session) => (
+            {activeSessionOptions.map((session) => (
               <option key={session._id} value={session._id}>{session.name}</option>
             ))}
           </Select>
           <Select value={filters.term} onChange={(event) => setFilters((current) => ({ ...current, term: event.target.value }))} className="mb-0 min-w-[160px]">
-            <option value="">All Terms</option>
-            <option value="First Term">First Term</option>
-            <option value="Second Term">Second Term</option>
-            <option value="Third Term">Third Term</option>
+            {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
           </Select>
           <Button variant="outline" loading={refreshing} onClick={refreshWithFilters}>Apply</Button>
         </div>
@@ -245,14 +247,12 @@ export default function Finances() {
           <h2 className="text-lg font-heading font-extrabold text-slate-900">{editingFeeId ? 'Edit Fee Structure' : 'Create Fee Structure'}</h2>
           <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
             <Select label="Session" value={feeForm.session} onChange={(event) => setFeeForm((current) => ({ ...current, session: event.target.value }))}>
-              {settingsData.sessions.map((session) => (
+              {activeSessionOptions.map((session) => (
                 <option key={session._id} value={session._id}>{session.name}</option>
               ))}
             </Select>
             <Select label="Term" value={feeForm.term} onChange={(event) => setFeeForm((current) => ({ ...current, term: event.target.value }))}>
-              <option value="First Term">First Term</option>
-              <option value="Second Term">Second Term</option>
-              <option value="Third Term">Third Term</option>
+              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
             </Select>
             <Select label="Class" value={feeForm.class} onChange={(event) => setFeeForm((current) => ({ ...current, class: event.target.value }))}>
               {settingsData.classes.map((item) => (
@@ -279,14 +279,12 @@ export default function Finances() {
               ))}
             </Select>
             <Select label="Session" value={paymentForm.session} onChange={(event) => setPaymentForm((current) => ({ ...current, session: event.target.value }))}>
-              {settingsData.sessions.map((session) => (
+              {activeSessionOptions.map((session) => (
                 <option key={session._id} value={session._id}>{session.name}</option>
               ))}
             </Select>
             <Select label="Term" value={paymentForm.term} onChange={(event) => setPaymentForm((current) => ({ ...current, term: event.target.value }))}>
-              <option value="First Term">First Term</option>
-              <option value="Second Term">Second Term</option>
-              <option value="Third Term">Third Term</option>
+              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
             </Select>
             <Select label="Payment Method" value={paymentForm.paymentMethod} onChange={(event) => setPaymentForm((current) => ({ ...current, paymentMethod: event.target.value }))}>
               <option value="Cash">Cash</option>

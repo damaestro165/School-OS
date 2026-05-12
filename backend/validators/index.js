@@ -208,6 +208,7 @@ const attendanceValidators = {
     body('records.*.student').trim().notEmpty().withMessage('Each attendance record must include a student'),
     body('records.*.status').isIn(['present', 'absent']).withMessage('Attendance status must be present or absent'),
   ],
+  attendanceParam: [idParam('id', 'Attendance ID')],
   classParam: [idParam('classId', 'Class ID')],
   studentParam: [idParam('studentId', 'Student ID')],
 };
