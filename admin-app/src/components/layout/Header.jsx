@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, Menu, Search, School } from 'lucide-react';
+import { Bell, CheckCheck, Menu, Search, School, Trash2 } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import { Input } from '../ui/input';
 import {
@@ -49,6 +49,22 @@ export default function Header() {
   ];
 
   const navLinks = isAdmin ? adminLinks : isTeacher ? teacherLinks : studentLinks;
+  const notificationStorageKey = user?._id ? `school-os-notifications:${user._id}` : 'school-os-notifications:guest';
+
+  const getNotificationState = () => {
+    try {
+      return JSON.parse(window.localStorage.getItem(notificationStorageKey) || '{"read":[],"cleared":[]}');
+    } catch (_err) {
+      return { read: [], cleared: [] };
+    }
+  };
+
+  const saveNotificationState = (state) => {
+    window.localStorage.setItem(notificationStorageKey, JSON.stringify({
+      read: Array.from(new Set(state.read || [])),
+      cleared: Array.from(new Set(state.cleared || [])),
+    }));
+  };
   const searchableItems = useMemo(
     () => [
       ...navLinks.map((link) => ({ label: link.label, path: link.path, type: 'Page' })),
@@ -132,7 +148,14 @@ export default function Header() {
           classesList.push(...(settingsRes.data?.classes || []));
         }
 
-        setNotifications(announcementItems);
+        const notificationState = getNotificationState();
+        const cleared = new Set(notificationState.cleared || []);
+        const read = new Set(notificationState.read || []);
+        setNotifications(
+          announcementItems
+            .filter((item) => !cleared.has(item.id))
+            .map((item) => ({ ...item, read: read.has(item.id) }))
+        );
         setClasses(classesList);
       } catch (_err) {
         setNotifications([]);
@@ -141,7 +164,38 @@ export default function Header() {
     };
 
     loadHeaderData();
-  }, [isAdmin, isTeacher, isStudent]);
+  }, [isAdmin, isTeacher, isStudent, notificationStorageKey]);
+
+  const unreadCount = notifications.filter((item) => !item.read).length;
+
+  const markNotificationRead = (id) => {
+    const state = getNotificationState();
+    saveNotificationState({ ...state, read: [...(state.read || []), id] });
+    setNotifications((current) => current.map((item) => (item.id === id ? { ...item, read: true } : item)));
+  };
+
+  const markAllNotificationsRead = () => {
+    const state = getNotificationState();
+    saveNotificationState({ ...state, read: [...(state.read || []), ...notifications.map((item) => item.id)] });
+    setNotifications((current) => current.map((item) => ({ ...item, read: true })));
+  };
+
+  const clearNotification = (id) => {
+    const state = getNotificationState();
+    saveNotificationState({ ...state, cleared: [...(state.cleared || []), id] });
+    setNotifications((current) => current.filter((item) => item.id !== id));
+  };
+
+  const clearAllNotifications = () => {
+    const state = getNotificationState();
+    saveNotificationState({ ...state, cleared: [...(state.cleared || []), ...notifications.map((item) => item.id)] });
+    setNotifications([]);
+  };
+
+  const openNotification = (item) => {
+    markNotificationRead(item.id);
+    navigate(item.path || (item.id === 'pending-results' ? '/dashboard/results-review' : '/dashboard/announcements'));
+  };
 
   const searchResults = useMemo(() => {
     if (!searchTerm.trim()) return [];
@@ -261,22 +315,60 @@ export default function Header() {
               <DropdownMenuTrigger asChild>
                 <button className="relative p-2 rounded-full text-slate-500 hover:bg-slate-100 transition-colors">
                   <Bell size={20} />
-                  {notifications.length > 0 ? <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-destructive rounded-full ring-2 ring-white" /> : null}
+                  {unreadCount > 0 ? (
+                    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  ) : null}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-80">
-                {notifications.length > 0 ? notifications.map((item) => (
-                  <DropdownMenuItem
-                    key={item.id}
-                    onClick={() => navigate(item.path || (item.id === 'pending-results' ? '/dashboard/results-review' : '/dashboard/announcements'))}
-                    className="block cursor-pointer py-3"
-                  >
-                    <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                    <p className="text-xs text-slate-500">{item.note}</p>
-                  </DropdownMenuItem>
-                )) : (
-                  <DropdownMenuItem className="text-sm text-slate-500">No notifications yet</DropdownMenuItem>
-                )}
+              <DropdownMenuContent align="end" className="w-[360px] p-0">
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">Notifications</p>
+                    <p className="text-xs text-slate-500">{unreadCount} unread</p>
+                  </div>
+                  {notifications.length > 0 ? (
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={markAllNotificationsRead} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900" title="Mark all as read">
+                        <CheckCheck size={16} />
+                      </button>
+                      <button type="button" onClick={clearAllNotifications} className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-600" title="Clear all">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="max-h-[360px] overflow-y-auto p-2">
+                  {notifications.length > 0 ? notifications.map((item) => (
+                    <div key={item.id} className={`group rounded-xl border px-3 py-3 transition-colors ${item.read ? 'border-transparent hover:bg-slate-50' : 'border-blue-100 bg-blue-50/70 hover:bg-blue-50'}`}>
+                      <button type="button" onClick={() => openNotification(item)} className="block w-full text-left">
+                        <div className="flex items-start gap-2">
+                          {!item.read ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-600" /> : <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-slate-200" />}
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                            <p className="mt-1 line-clamp-2 text-xs text-slate-500">{item.note}</p>
+                          </div>
+                        </div>
+                      </button>
+                      <div className="mt-2 flex justify-end gap-1 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+                        {!item.read ? (
+                          <button type="button" onClick={() => markNotificationRead(item.id)} className="rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-white">
+                            Mark read
+                          </button>
+                        ) : null}
+                        <button type="button" onClick={() => clearNotification(item.id)} className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-white hover:text-red-600">
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                  )) : (
+                    <div className="px-4 py-8 text-center">
+                      <p className="text-sm font-semibold text-slate-700">No notifications</p>
+                      <p className="mt-1 text-xs text-slate-500">New alerts will appear here.</p>
+                    </div>
+                  )}
+                </div>
               </DropdownMenuContent>
             </DropdownMenu>
 
