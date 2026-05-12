@@ -15,10 +15,10 @@ const steps = [
 ];
 
 const classTemplates = [
-  { label: 'Nursery 1-3', name: 'Nursery 1-3', level: 'Nursery' },
-  { label: 'Primary 1-6', name: 'Primary 1-6', level: 'Primary' },
-  { label: 'JSS 1-3', name: 'JSS 1-3', level: 'Junior Secondary' },
-  { label: 'SS 1-3', name: 'SS 1-3', level: 'Senior Secondary' },
+  { label: 'Nursery 1-3', level: 'Nursery', names: ['Nursery 1', 'Nursery 2', 'Nursery 3'] },
+  { label: 'Primary 1-6', level: 'Primary', names: ['Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'] },
+  { label: 'JSS 1-3', level: 'Junior Secondary', names: ['JSS 1', 'JSS 2', 'JSS 3'] },
+  { label: 'SS 1-3', level: 'Senior Secondary', names: ['SS 1', 'SS 2', 'SS 3'] },
 ];
 
 export default function SetupWizard() {
@@ -50,7 +50,9 @@ export default function SetupWizard() {
   const [selectedClasses, setSelectedClasses] = useState([]);
 
   const selectedClassPayload = useMemo(
-    () => classTemplates.filter((item) => selectedClasses.includes(item.label)).map(({ name, level }) => ({ name, level })),
+    () => classTemplates
+      .filter((item) => selectedClasses.includes(item.label))
+      .flatMap(({ names, level }) => names.map((name) => ({ name, level }))),
     [selectedClasses]
   );
 

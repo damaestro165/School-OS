@@ -25,6 +25,7 @@ export default function Finances() {
   const [savingFee, setSavingFee] = useState(false);
   const [savingPayment, setSavingPayment] = useState(false);
   const [editingFeeId, setEditingFeeId] = useState('');
+  const [activeFinanceTab, setActiveFinanceTab] = useState('fees');
 
   const loadPage = async (activeFilters = filters) => {
     const feeParams = {};
@@ -242,64 +243,95 @@ export default function Finances() {
         <div className="stat-card"><div className="rounded-xl bg-violet-100 p-3 text-violet-600"><ReceiptText size={20} /></div><div><p className="text-xs font-medium text-slate-500">Students Owing</p><p className="text-2xl font-bold text-slate-900">{outstandingStudents}</p></div></div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <form onSubmit={handleCreateFee} className="card p-6">
-          <h2 className="text-lg font-heading font-extrabold text-slate-900">{editingFeeId ? 'Edit Fee Structure' : 'Create Fee Structure'}</h2>
-          <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
-            <Select label="Session" value={feeForm.session} onChange={(event) => setFeeForm((current) => ({ ...current, session: event.target.value }))}>
-              {activeSessionOptions.map((session) => (
-                <option key={session._id} value={session._id}>{session.name}</option>
-              ))}
-            </Select>
-            <Select label="Term" value={feeForm.term} onChange={(event) => setFeeForm((current) => ({ ...current, term: event.target.value }))}>
-              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
-            </Select>
-            <Select label="Class" value={feeForm.class} onChange={(event) => setFeeForm((current) => ({ ...current, class: event.target.value }))}>
-              {settingsData.classes.map((item) => (
-                <option key={item._id} value={item._id}>{item.name}</option>
-              ))}
-            </Select>
-            <Input label="Amount" type="number" value={feeForm.amount} onChange={(event) => setFeeForm((current) => ({ ...current, amount: event.target.value }))} />
-            <Input label="Description" className="md:col-span-2" value={feeForm.description} onChange={(event) => setFeeForm((current) => ({ ...current, description: event.target.value }))} />
-          </div>
-          <div className="mt-2 flex justify-end">
-            <div className="flex gap-3">
-              {editingFeeId ? <Button type="button" variant="outline" onClick={() => { setEditingFeeId(''); setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees' })); }}>Cancel Edit</Button> : null}
-              <Button type="submit" loading={savingFee}>{editingFeeId ? 'Update Fee' : 'Save Fee'}</Button>
-            </div>
-          </div>
-        </form>
+      <section className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'fees', label: 'Create Fee Structure' },
+            { id: 'payments', label: 'Record Payment' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveFinanceTab(tab.id)}
+              className={`rounded-xl px-4 py-2 text-sm font-bold transition ${activeFinanceTab === tab.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-        <form onSubmit={handleRecordPayment} className="card p-6">
-          <h2 className="text-lg font-heading font-extrabold text-slate-900">Record Payment</h2>
-          <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
-            <Select label="Student" value={paymentForm.student} onChange={(event) => setPaymentForm((current) => ({ ...current, student: event.target.value }))}>
-              {students.map((student) => (
-                <option key={student._id} value={student._id}>{student.firstName} {student.lastName}</option>
-              ))}
-            </Select>
-            <Select label="Session" value={paymentForm.session} onChange={(event) => setPaymentForm((current) => ({ ...current, session: event.target.value }))}>
-              {activeSessionOptions.map((session) => (
-                <option key={session._id} value={session._id}>{session.name}</option>
-              ))}
-            </Select>
-            <Select label="Term" value={paymentForm.term} onChange={(event) => setPaymentForm((current) => ({ ...current, term: event.target.value }))}>
-              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
-            </Select>
-            <Select label="Payment Method" value={paymentForm.paymentMethod} onChange={(event) => setPaymentForm((current) => ({ ...current, paymentMethod: event.target.value }))}>
-              <option value="Cash">Cash</option>
-              <option value="Bank Transfer">Bank Transfer</option>
-              <option value="POS">POS</option>
-              <option value="Cheque">Cheque</option>
-            </Select>
-            <Input label="Amount" type="number" value={paymentForm.amount} onChange={(event) => setPaymentForm((current) => ({ ...current, amount: event.target.value }))} />
-            <Textarea label="Notes" className="md:col-span-2" value={paymentForm.notes} onChange={(event) => setPaymentForm((current) => ({ ...current, notes: event.target.value }))} />
-          </div>
-          <div className="mt-2 flex justify-end">
-            <Button type="submit" loading={savingPayment}>Record Payment</Button>
-          </div>
-        </form>
-      </div>
+        <div className="p-4">
+          {activeFinanceTab === 'fees' ? (
+            <form onSubmit={handleCreateFee} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5">
+              <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-heading font-extrabold text-slate-900">{editingFeeId ? 'Edit Fee Structure' : 'Create Fee Structure'}</h2>
+                  <p className="mt-1 text-sm text-slate-500">Configure class fees for the active academic period.</p>
+                </div>
+                <Badge variant="primary">{activeTermOptions[0]}</Badge>
+              </div>
+              <div className="grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2 xl:grid-cols-4">
+                <Select label="Session" value={feeForm.session} onChange={(event) => setFeeForm((current) => ({ ...current, session: event.target.value }))}>
+                  {activeSessionOptions.map((session) => (
+                    <option key={session._id} value={session._id}>{session.name}</option>
+                  ))}
+                </Select>
+                <Select label="Term" value={feeForm.term} onChange={(event) => setFeeForm((current) => ({ ...current, term: event.target.value }))}>
+                  {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
+                </Select>
+                <Select label="Class" value={feeForm.class} onChange={(event) => setFeeForm((current) => ({ ...current, class: event.target.value }))}>
+                  {settingsData.classes.map((item) => (
+                    <option key={item._id} value={item._id}>{item.name}</option>
+                  ))}
+                </Select>
+                <Input label="Amount" type="number" value={feeForm.amount} onChange={(event) => setFeeForm((current) => ({ ...current, amount: event.target.value }))} />
+                <Input label="Description" className="xl:col-span-4" value={feeForm.description} onChange={(event) => setFeeForm((current) => ({ ...current, description: event.target.value }))} />
+              </div>
+              <div className="mt-2 flex justify-end">
+                <div className="flex gap-3">
+                  {editingFeeId ? <Button type="button" variant="outline" onClick={() => { setEditingFeeId(''); setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees' })); }}>Cancel Edit</Button> : null}
+                  <Button type="submit" loading={savingFee}>{editingFeeId ? 'Update Fee' : 'Save Fee'}</Button>
+                </div>
+              </div>
+            </form>
+          ) : null}
+
+          {activeFinanceTab === 'payments' ? (
+            <form onSubmit={handleRecordPayment} className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-slate-50/50 p-5">
+              <div className="mb-5">
+                <h2 className="text-lg font-heading font-extrabold text-slate-900">Record Payment</h2>
+                <p className="mt-1 text-sm text-slate-500">Post a payment against a student for the active session and term.</p>
+              </div>
+              <div className="grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
+                <Select label="Student" value={paymentForm.student} onChange={(event) => setPaymentForm((current) => ({ ...current, student: event.target.value }))}>
+                  {students.map((student) => (
+                    <option key={student._id} value={student._id}>{student.firstName} {student.lastName}</option>
+                  ))}
+                </Select>
+                <Input label="Amount" type="number" value={paymentForm.amount} onChange={(event) => setPaymentForm((current) => ({ ...current, amount: event.target.value }))} />
+                <Select label="Session" value={paymentForm.session} onChange={(event) => setPaymentForm((current) => ({ ...current, session: event.target.value }))}>
+                  {activeSessionOptions.map((session) => (
+                    <option key={session._id} value={session._id}>{session.name}</option>
+                  ))}
+                </Select>
+                <Select label="Term" value={paymentForm.term} onChange={(event) => setPaymentForm((current) => ({ ...current, term: event.target.value }))}>
+                  {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
+                </Select>
+                <Select label="Payment Method" value={paymentForm.paymentMethod} onChange={(event) => setPaymentForm((current) => ({ ...current, paymentMethod: event.target.value }))}>
+                  <option value="Cash">Cash</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="POS">POS</option>
+                  <option value="Cheque">Cheque</option>
+                </Select>
+                <Textarea label="Notes" className="md:col-span-2" value={paymentForm.notes} onChange={(event) => setPaymentForm((current) => ({ ...current, notes: event.target.value }))} />
+              </div>
+              <div className="mt-2 flex justify-end">
+                <Button type="submit" loading={savingPayment}>Record Payment</Button>
+              </div>
+            </form>
+          ) : null}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <section className="card overflow-hidden">

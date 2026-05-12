@@ -62,6 +62,11 @@ export default function Students() {
     });
   }, [studentsData, search, classFilter, statusFilter]);
 
+  const sortedClasses = useMemo(
+    () => [...classes].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true })),
+    [classes]
+  );
+
   const activeCount = studentsData.filter((student) => student.status === 'active').length;
   const graduatingCount = studentsData.filter((student) => student.status === 'graduated').length;
   const outstandingCount = outstandingRows.length;
@@ -138,28 +143,13 @@ export default function Students() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="page-title">Student Management</h1>
           <p className="page-subtitle">Manage enrollment, records, attendance follow-up, and student finance status.</p>
         </div>
-        <div className="flex items-center gap-3">
-          <Select value={bulkImportClass} onChange={(event) => setBulkImportClass(event.target.value)} className="mb-0 min-w-[180px]">
-            <option value="">Import Class</option>
-            {classes.map((item) => (
-              <option key={item._id} value={item._id}>{item.name}</option>
-            ))}
-          </Select>
+        <div className="flex flex-wrap items-center gap-3">
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleBulkImport} disabled={importing} />
-          <Button
-            variant="outline"
-            icon={Upload}
-            loading={importing}
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Bulk Import
-          </Button>
           <Button variant="outline" icon={Download} type="button" onClick={handleDownloadTemplate}>
             Download Template
           </Button>
@@ -171,6 +161,30 @@ export default function Students() {
           </Button>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="grid gap-3 lg:grid-cols-[minmax(220px,280px)_1fr_auto] lg:items-end">
+          <Select label="Import Destination" value={bulkImportClass} onChange={(event) => setBulkImportClass(event.target.value)} className="mb-0">
+            <option value="">Select class</option>
+            {sortedClasses.map((item) => (
+              <option key={item._id} value={item._id}>{item.name}</option>
+            ))}
+          </Select>
+          <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            Choose the class first, then import the spreadsheet. New setup now creates separate classes like JSS 1, JSS 2, JSS 3 and SS 1, SS 2, SS 3.
+          </div>
+          <Button
+            variant="outline"
+            icon={Upload}
+            loading={importing}
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="h-10"
+          >
+            Bulk Import
+          </Button>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div className="stat-card">
@@ -232,7 +246,7 @@ export default function Students() {
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Filters</h3>
             <Select label="Class" value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
               <option value="all">All Classes</option>
-              {classes.map((item) => (
+              {sortedClasses.map((item) => (
                 <option key={item._id} value={item._id}>{item.name}</option>
               ))}
             </Select>
