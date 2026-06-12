@@ -3,6 +3,7 @@ import { CalendarCheck2, CheckCircle2, XCircle } from 'lucide-react';
 import { Select } from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import PageLoader from '../../components/common/PageLoader';
 import { toast } from '../../hooks/use-toast';
 import { attendanceService, settingsService, studentService } from '../../services';
 import useAuthStore from '../../store/authStore';
@@ -225,7 +226,7 @@ export default function AttendanceManagement() {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading attendance tools...</div>;
+    return <PageLoader label="Loading attendance tools..." />;
   }
 
   if (isTeacher && availableClasses.length === 0) {

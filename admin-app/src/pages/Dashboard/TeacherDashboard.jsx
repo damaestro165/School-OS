@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, BookOpen, ClipboardList, Calendar,
-  ChevronRight, Clock, MapPin,
+  ChevronRight,
   AlertCircle, Bell, CheckCircle2,
   Megaphone, BarChart2, FileCheck2,
 } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import PageLoader from '../../components/common/PageLoader';
 import { portalService } from '../../services';
 import useAuthStore from '../../store/authStore';
 
@@ -24,24 +25,66 @@ const LEVEL_COLORS = {
   SENIOR_SECONDARY: 'bg-violet-100 text-violet-700',
 };
 
+const normalizePriority = (value) => String(value || 'GENERAL').toUpperCase();
+
+const formatDate = (value) => {
+  if (!value) return 'Not available';
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not available';
+
+  return date.toLocaleDateString();
+};
+
 export default function TeacherDashboard() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
+    let ignore = false;
+
     portalService
       .getTeacherDashboard()
-      .then((res) => setData(res.data))
-      .catch((err) => console.error('Teacher dashboard error:', err))
-      .finally(() => setLoading(false));
+      .then((res) => {
+        if (!ignore) {
+          setData(res.data || {});
+          setError('');
+        }
+      })
+      .catch((err) => {
+        console.error('Teacher dashboard error:', err);
+        if (!ignore) {
+          setError(err.response?.data?.error || 'Unable to load teacher dashboard data right now.');
+        }
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   if (loading) {
+    return <PageLoader label="Loading teacher dashboard..." />;
+  }
+
+  if (error) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+      <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-red-900">
+        <h1 className="text-lg font-heading font-extrabold">Teacher dashboard unavailable</h1>
+        <p className="mt-2 text-sm">{error}</p>
+        <Button
+          variant="outline"
+          className="mt-4 bg-white font-semibold"
+          onClick={() => window.location.reload()}
+        >
+          Try Again
+        </Button>
       </div>
     );
   }
@@ -96,7 +139,7 @@ export default function TeacherDashboard() {
       helper: attendancePercent !== null ? 'Across your classes' : 'Not yet recorded',
       icon: CheckCircle2,
       accent: 'bg-violet-100 text-violet-600',
-      progress: attendancePercent,
+      progress: attendancePercent === null ? null : Math.min(Math.max(Number(attendancePercent || 0), 0), 100),
     },
   ];
 
@@ -245,7 +288,7 @@ export default function TeacherDashboard() {
                       <Badge variant="warning">{pr.total} pending</Badge>
                     </div>
                     <p className="mt-1 text-sm text-slate-500">
-                      Last updated {new Date(pr.latestUpdate).toLocaleDateString()}
+                      Last updated {formatDate(pr.latestUpdate)}
                     </p>
                   </div>
                 </div>
@@ -278,7 +321,8 @@ export default function TeacherDashboard() {
           {announcements.length > 0 ? (
             <div className="space-y-4">
               {announcements.map((a) => {
-                const meta = PRIORITY_MAP[a.priority] || PRIORITY_MAP.GENERAL;
+                const priority = normalizePriority(a.priority);
+                const meta = PRIORITY_MAP[priority] || PRIORITY_MAP.GENERAL;
                 const Icon = meta.icon;
                 return (
                   <div key={a.id} className="flex items-start gap-4 pb-4 border-b border-slate-100 last:border-0 last:pb-0">
@@ -288,10 +332,10 @@ export default function TeacherDashboard() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-0.5">
                         <span className={`text-[10px] font-bold uppercase tracking-wider ${meta.color}`}>
-                          {a.priority}
+                          {priority}
                         </span>
                         <span className="text-[10px] text-slate-400">
-                          {new Date(a.publishedAt).toLocaleDateString()}
+                          {formatDate(a.publishedAt)}
                         </span>
                       </div>
                       <p className="text-sm font-semibold text-slate-800">{a.title}</p>
@@ -371,7 +415,7 @@ export default function TeacherDashboard() {
 
       {/* Footer */}
       <footer className="flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 pt-4 border-t border-slate-100">
-        <p>© {new Date().getFullYear()} School OS Platform</p>
+        <p>&copy; {new Date().getFullYear()} School OS Platform</p>
         <div className="flex gap-4 mt-2 sm:mt-0">
           <a href="#" className="hover:text-slate-600">Privacy Policy</a>
           <a href="#" className="hover:text-slate-600">Terms of Service</a>

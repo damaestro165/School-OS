@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BarChart3, CalendarCheck2, Download, GraduationCap, Plus, Search, Upload, Users, Wallet } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import PageLoader from '../../components/common/PageLoader';
 import { Select } from '../../components/common/Input';
 import { toast } from '../../hooks/use-toast';
 import { feeService, settingsService, studentService } from '../../services';
@@ -138,7 +139,7 @@ export default function Students() {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading students...</div>;
+    return <PageLoader label="Loading students..." />;
   }
 
   return (

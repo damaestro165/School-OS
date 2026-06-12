@@ -4,6 +4,7 @@ import Input from '../../components/common/Input';
 import { Select, Textarea } from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import PageLoader from '../../components/common/PageLoader';
 import { toast } from '../../hooks/use-toast';
 import { feeService, settingsService, studentService } from '../../services';
 
@@ -304,7 +305,7 @@ export default function Finances() {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading financial records...</div>;
+    return <PageLoader label="Loading financial records..." />;
   }
 
   return (

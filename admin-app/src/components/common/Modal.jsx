@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -23,9 +24,37 @@ export function Modal({ isOpen, onClose, title, children, size = 'md' }) {
   );
 }
 
-export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, confirmLabel = 'Delete', confirmClass = 'danger', loading }) {
+export function ConfirmModal({
+  isOpen,
+  onClose,
+  onConfirm,
+  title,
+  message,
+  confirmLabel = 'Delete',
+  confirmClass = 'danger',
+  loading,
+  confirmValue = '',
+  confirmPlaceholder = 'Type name here to confirm'
+}) {
   const isDanger = confirmClass.includes('danger');
-  
+  const [inputValue, setInputValue] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) {
+      setInputValue('');
+    }
+  }, [isOpen]);
+
+  const matchesConfirmValue = confirmValue
+    ? inputValue.trim().toLowerCase() === confirmValue.trim().toLowerCase()
+    : true;
+
+  const handleConfirm = () => {
+    if (matchesConfirmValue) {
+      onConfirm();
+    }
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm text-center">
@@ -36,10 +65,32 @@ export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, confi
           <DialogHeader>
             <DialogTitle className="text-lg font-heading font-bold text-slate-800 mb-2">{title}</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-slate-500 mb-6">{message}</p>
+          <p className="text-sm text-slate-500 mb-4">{message}</p>
+
+          {confirmValue && (
+            <div className="mb-6 text-left">
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">
+                Type <span className="font-bold text-slate-900 select-all">"{confirmValue}"</span> to confirm:
+              </label>
+              <input
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder={confirmPlaceholder}
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm ring-offset-background placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+                disabled={loading}
+              />
+            </div>
+          )}
+
           <div className="flex gap-3 justify-center">
             <Button onClick={onClose} variant="outline" className="px-5">Cancel</Button>
-            <Button onClick={onConfirm} disabled={loading} variant={isDanger ? 'danger' : 'primary'} className="px-5">
+            <Button
+              onClick={handleConfirm}
+              disabled={loading || !matchesConfirmValue}
+              variant={isDanger ? 'danger' : 'primary'}
+              className="px-5"
+            >
               {loading ? 'Processing...' : confirmLabel}
             </Button>
           </div>
@@ -48,3 +99,4 @@ export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, confi
     </Dialog>
   );
 }
+

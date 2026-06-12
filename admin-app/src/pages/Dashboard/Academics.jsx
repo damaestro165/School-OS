@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
+import { ConfirmModal } from '../../components/common/Modal';
+import PageLoader from '../../components/common/PageLoader';
 import { toast } from '../../hooks/use-toast';
 import { settingsService, teacherService } from '../../services';
 import useAuthStore from '../../store/authStore';
@@ -141,6 +143,7 @@ export default function Academics() {
   const [customClass, setCustomClass] = useState({ name: '', level: 'Primary' });
   const [newSubject, setNewSubject] = useState({ name: '', code: '' });
   const [activeSection, setActiveSection] = useState('sessions');
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const loadSettings = async () => {
     try {
@@ -368,14 +371,35 @@ export default function Academics() {
     }
   };
 
-  const handleDeleteSubject = async (subjectId, subjectName) => {
+  const requestDelete = (type, item) => {
+    setDeleteTarget({ type, id: item._id, name: item.name });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+
     try {
       setSavingStructure(true);
-      await settingsService.deleteSubject(subjectId);
+
+      if (deleteTarget.type === 'class') {
+        await settingsService.deleteClass(deleteTarget.id);
+      } else {
+        await settingsService.deleteSubject(deleteTarget.id);
+      }
+
       await loadSettings();
-      toast({ variant: 'success', title: 'Subject removed', description: `${subjectName} has been removed from active subjects.` });
+      toast({
+        variant: 'success',
+        title: deleteTarget.type === 'class' ? 'Class removed' : 'Subject removed',
+        description: `${deleteTarget.name} has been removed from active ${deleteTarget.type === 'class' ? 'classes' : 'subjects'}.`,
+      });
+      setDeleteTarget(null);
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Subject removal failed', description: err.response?.data?.error || 'The subject could not be removed.' });
+      toast({
+        variant: 'destructive',
+        title: deleteTarget.type === 'class' ? 'Class removal failed' : 'Subject removal failed',
+        description: err.response?.data?.error || `The ${deleteTarget.type} could not be removed.`,
+      });
     } finally {
       setSavingStructure(false);
     }
@@ -392,7 +416,7 @@ export default function Academics() {
   };
 
   if (loading) {
-    return <div className="p-10 text-center text-slate-500">Loading academic sessions...</div>;
+    return <PageLoader label="Loading academic sessions..." />;
   }
 
   const progress = activeSession?.startDate && activeSession?.endDate
@@ -620,7 +644,7 @@ export default function Academics() {
                 </form>
                 <div className="mt-4 space-y-2">
                   {settingsData.classes.map((item) => (
-                    <div key={item._id} className="grid gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm md:grid-cols-[1fr_160px_220px] md:items-center">
+                    <div key={item._id} className="grid gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm md:grid-cols-[1fr_160px_220px_auto] md:items-center">
                       <span className="font-medium text-slate-800">{item.name}</span>
                       <span className="text-slate-500">{item.level}</span>
                       <select value={item.classTeacher?._id || ''} onChange={(e) => handleAssignClassTeacher(item._id, e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
@@ -629,6 +653,9 @@ export default function Academics() {
                           <option key={staff._id} value={staff._id}>{staff.firstName} {staff.lastName}</option>
                         ))}
                       </select>
+                      <button type="button" onClick={() => requestDelete('class', item)} className="justify-self-start rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 md:justify-self-end" title="Remove class">
+                        <Trash2 size={15} />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -663,7 +690,7 @@ export default function Academics() {
                       <span className="font-medium text-slate-800">{item.name}</span>
                       <div className="flex items-center gap-3">
                         <span className="text-slate-500">{item.code || 'No code'}</span>
-                        <button type="button" onClick={() => handleDeleteSubject(item._id, item.name)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Remove subject">
+                        <button type="button" onClick={() => requestDelete('subject', item)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Remove subject">
                           <Trash2 size={15} />
                         </button>
                       </div>
@@ -748,6 +775,20 @@ export default function Academics() {
         formData={formData}
         setFormData={setFormData}
         editingSession={editingSession}
+      />
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title={`Remove ${deleteTarget?.type === 'class' ? 'class' : 'subject'}?`}
+        message={
+          deleteTarget
+            ? `This will remove "${deleteTarget.name}" from active ${deleteTarget.type === 'class' ? 'classes' : 'subjects'}. You can recreate it later if needed.`
+            : ''
+        }
+        confirmLabel="Remove"
+        loading={savingStructure}
+        confirmValue={deleteTarget?.type === 'class' ? deleteTarget.name : undefined}
       />
     </div>
   );

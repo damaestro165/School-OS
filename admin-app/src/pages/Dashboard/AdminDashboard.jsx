@@ -16,6 +16,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import Button from '../../components/common/Button';
+import PageLoader from '../../components/common/PageLoader';
 import { settingsService } from '../../services';
 import useAuthStore from '../../store/authStore';
 
@@ -91,13 +92,32 @@ export default function AdminDashboard() {
   const school = useAuthStore((state) => state.school);
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
+    let ignore = false;
+
     settingsService
       .getDashboardStats()
-      .then((res) => setDashboardData(res.data))
-      .catch((err) => console.error('Error fetching dashboard data:', err))
-      .finally(() => setLoading(false));
+      .then((res) => {
+        if (!ignore) {
+          setDashboardData(res.data || {});
+          setError('');
+        }
+      })
+      .catch((err) => {
+        console.error('Error fetching dashboard data:', err);
+        if (!ignore) {
+          setError(err.response?.data?.error || 'Unable to load dashboard data right now.');
+        }
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const currentStats = useMemo(
@@ -121,9 +141,21 @@ export default function AdminDashboard() {
     : [];
 
   if (loading) {
+    return <PageLoader label="Loading admin dashboard..." />;
+  }
+
+  if (error) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+      <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-red-900">
+        <h1 className="text-lg font-heading font-extrabold">Admin dashboard unavailable</h1>
+        <p className="mt-2 text-sm">{error}</p>
+        <Button
+          variant="outline"
+          className="mt-4 bg-white font-semibold"
+          onClick={() => window.location.reload()}
+        >
+          Try Again
+        </Button>
       </div>
     );
   }
@@ -306,14 +338,21 @@ export default function AdminDashboard() {
           </button>
         </div>
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {operationalAlerts.map((item) => (
-            <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">{item.label}</p>
-              <p className={`mt-2 text-2xl font-extrabold ${item.severity === 'warning' ? 'text-amber-700' : 'text-emerald-700'}`}>
-                {item.count}
-              </p>
+          {operationalAlerts.length > 0 ? (
+            operationalAlerts.map((item) => (
+              <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-sm font-medium text-slate-500">{item.label}</p>
+                <p className={`mt-2 text-2xl font-extrabold ${item.severity === 'warning' ? 'text-amber-700' : 'text-emerald-700'}`}>
+                  {item.count}
+                </p>
+              </div>
+            ))
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 md:col-span-2 xl:col-span-4">
+              <p className="text-sm font-semibold text-slate-700">No operational alerts to show.</p>
+              <p className="mt-1 text-sm text-slate-500">Configuration checks will appear here when data is available.</p>
             </div>
-          ))}
+          )}
         </div>
       </section>
 
