@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BookOpen,
-  CheckCircle2,
   CreditCard,
   Download,
   GraduationCap,
@@ -16,10 +15,10 @@ import {
   Clock,
   TrendingUp,
   MapPin,
-  ChevronRight,
   ShieldAlert,
   ArrowRight,
   Info,
+  LayoutDashboard,
 } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -89,19 +88,6 @@ function CircularProgressRing({ value, max = 100, size = 72, strokeWidth = 6, co
     </div>
   );
 }
-
-// Mock Schedule Blocks matching Springfield Elemetary default lessons
-const defaultScheduleBlocks = [
-  { day: 1, time: '8:00 AM - 9:30 AM', subject: 'Mathematics', room: 'Room 301', teacher: 'Mr. Anderson', color: 'blue' },
-  { day: 1, time: '10:00 AM - 11:30 AM', subject: 'Basic Science', room: 'Lab 2', teacher: 'Dr. Chen', color: 'purple' },
-  { day: 2, time: '9:00 AM - 10:30 AM', subject: 'English Language', room: 'Room 204', teacher: 'Mrs. Roberts', color: 'orange' },
-  { day: 2, time: '11:00 AM - 12:30 PM', subject: 'Mathematics', room: 'Room 301', teacher: 'Mr. Anderson', color: 'blue' },
-  { day: 3, time: '8:00 AM - 9:30 AM', subject: 'English Language', room: 'Room 204', teacher: 'Mrs. Roberts', color: 'orange' },
-  { day: 3, time: '10:00 AM - 11:30 AM', subject: 'Basic Science', room: 'Science Lab 4', teacher: 'Dr. Chen', color: 'purple' },
-  { day: 4, time: '9:00 AM - 10:30 AM', subject: 'Mathematics', room: 'Room 301', teacher: 'Mr. Anderson', color: 'blue' },
-  { day: 4, time: '11:00 AM - 12:30 PM', subject: 'English Language', room: 'Room 204', teacher: 'Mrs. Roberts', color: 'orange' },
-  { day: 5, time: '8:30 AM - 10:00 AM', subject: 'Basic Science', room: 'Science Lab 4', teacher: 'Dr. Chen', color: 'purple' },
-];
 
 export default function StudentDashboard() {
   const [dashboardData, setDashboardData] = useState(null);
@@ -207,7 +193,7 @@ export default function StudentDashboard() {
               $${Number(payment.amount || 0).toLocaleString()}
             </div>
             <div class="footer">
-              Thank you for your payment. Springfield Elementary School OS.
+              Thank you for your payment. ${school?.name || 'School OS'} Platform.
             </div>
           </div>
         </body>
@@ -293,6 +279,7 @@ export default function StudentDashboard() {
   }
 
   const { student, guardian, schoolContact, attendance, fees, performance, announcements, currentTerm } = dashboardData;
+  const schedule = Array.isArray(dashboardData?.schedule) ? dashboardData.schedule : [];
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -403,7 +390,7 @@ export default function StudentDashboard() {
                   </div>
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">Latest Bulletins</h2>
-                    <p className="text-xs text-slate-500">Official updates from Springfield Elementary.</p>
+                    <p className="text-xs text-slate-500">Official updates from {school?.name || 'the school'}.</p>
                   </div>
                 </div>
               </div>
@@ -465,7 +452,7 @@ export default function StudentDashboard() {
                 </div>
                 <h3 className="text-base font-black font-heading">Timetable & Classes</h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Review your weekly curriculum schedule, classes, and assignees.
+                  Review published timetable entries for your assigned class.
                 </p>
                 <button
                   onClick={() => setActiveTab('schedule')}
@@ -668,8 +655,8 @@ export default function StudentDashboard() {
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-              {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((dayName, idx) => {
-                const dayBlocks = defaultScheduleBlocks.filter(b => b.day === (idx + 1));
+              {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((dayName) => {
+                const dayBlocks = schedule.filter((block) => block.day === dayName || block.dayName === dayName);
                 return (
                   <div key={dayName} className="rounded-xl border border-slate-100 bg-slate-50 p-4 space-y-3">
                     <h3 className="text-sm font-black text-slate-800 border-b border-slate-200 pb-1.5 text-center">
@@ -679,27 +666,21 @@ export default function StudentDashboard() {
                       {dayBlocks.length > 0 ? (
                         dayBlocks.map((b, bIdx) => (
                           <div
-                            key={bIdx}
-                            className={`p-3 rounded-xl border border-slate-200/80 bg-white shadow-sm space-y-1 hover:shadow-md transition-all duration-200 border-l-4 ${
-                              b.color === 'blue'
-                                ? 'border-l-blue-500'
-                                : b.color === 'orange'
-                                ? 'border-l-orange-500'
-                                : 'border-l-purple-500'
-                            }`}
+                            key={b.id || `${dayName}-${bIdx}`}
+                            className="p-3 rounded-xl border border-slate-200/80 bg-white shadow-sm space-y-1 hover:shadow-md transition-all duration-200 border-l-4 border-l-blue-500"
                           >
                             <p className="text-[11px] font-extrabold text-slate-400 flex items-center gap-1">
-                              <Clock size={11} /> {b.time}
+                              <Clock size={11} /> {b.time || 'Time not set'}
                             </p>
-                            <h4 className="text-xs font-extrabold text-slate-800">{b.subject}</h4>
+                            <h4 className="text-xs font-extrabold text-slate-800">{b.subject || b.title || 'Lesson name not set'}</h4>
                             <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 pt-1">
-                              <span>{b.room}</span>
-                              <span className="truncate max-w-[80px]">{b.teacher}</span>
+                              <span>{b.room || 'Room not set'}</span>
+                              <span className="truncate max-w-[80px]">{b.teacher || 'Teacher not set'}</span>
                             </div>
                           </div>
                         ))
                       ) : (
-                        <p className="text-[11px] text-slate-400 text-center py-4">No scheduled lessons</p>
+                        <p className="text-[11px] text-slate-400 text-center py-4">No published lessons</p>
                       )}
                     </div>
                   </div>

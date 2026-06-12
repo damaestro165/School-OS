@@ -560,6 +560,7 @@ exports.getStudentDashboardStats = async (req, res, next) => {
           motto: student.school.motto || '',
         },
         currentTerm: toTermLabel(currentTerm),
+        schedule: [],
         attendance: {
           ...attendance,
           trendLabel: attendance.attendanceRate >= 75 ? 'On track' : 'Needs attention',
