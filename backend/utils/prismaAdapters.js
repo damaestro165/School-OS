@@ -166,6 +166,7 @@ const serializeDepartment = (department) => {
 
 const serializeUserLite = (user) => {
   if (!user) return null;
+  const roleLabel = toUserRoleLabel(user.role);
   return {
     _id: user.id,
     firstName: user.firstName,
@@ -173,9 +174,9 @@ const serializeUserLite = (user) => {
     email: user.email,
     phone: user.phone || '',
     avatar: user.avatar || null,
-    department: user.department || 'Teaching',
-    staffCategory: user.staffCategory || toUserRoleLabel(user.role),
-    role: toUserRoleLabel(user.role),
+    department: user.department || (roleLabel === 'admin' ? 'Administration' : roleLabel === 'accountant' ? 'Bursary' : 'Teaching'),
+    staffCategory: user.staffCategory || roleLabel,
+    role: roleLabel,
     status: toUserStatusLabel(user.status),
     isActive: user.isActive,
   };
@@ -433,15 +434,16 @@ const serializeResult = (result) => {
 const serializeUser = (user) => {
   if (!user) return null;
   const resolvedStudentRecordId = user.studentRecord?.id || user.studentRecordId || null;
+  const roleLabel = toUserRoleLabel(user.role);
   return {
     _id: user.id,
     firstName: user.firstName,
     lastName: user.lastName,
     email: user.email,
     phone: user.phone || '',
-    role: toUserRoleLabel(user.role),
-    department: user.department || 'Teaching',
-    staffCategory: user.staffCategory || toUserRoleLabel(user.role),
+    role: roleLabel,
+    department: user.department || (roleLabel === 'admin' ? 'Administration' : roleLabel === 'accountant' ? 'Bursary' : 'Teaching'),
+    staffCategory: user.staffCategory || roleLabel,
     status: toUserStatusLabel(user.status),
     permissions: user.permissions || [],
     emergencyContact: {

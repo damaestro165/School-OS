@@ -6,7 +6,15 @@ import Button from '../../components/common/Button';
 import { setupService } from '../../services';
 import useAuthStore from '../../store/authStore';
 import { toast } from '../../hooks/use-toast';
-import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErrors, validatePasswordStrength } from '../../utils/validation';
+import {
+  extractApiErrorMessage,
+  getAcademicSessionOptions,
+  isValidAcademicSession,
+  isValidEmail,
+  isValidPhone,
+  mapApiValidationErrors,
+  validatePasswordStrength,
+} from '../../utils/validation';
 
 const steps = [
   { number: 1, title: 'Your Information', desc: 'Tell us about yourself' },
@@ -20,6 +28,8 @@ const classTemplates = [
   { label: 'JSS 1-3', level: 'Junior Secondary', names: ['JSS 1', 'JSS 2', 'JSS 3'] },
   { label: 'SS 1-3', level: 'Senior Secondary', names: ['SS 1', 'SS 2', 'SS 3'] },
 ];
+
+const academicSessionOptions = getAcademicSessionOptions();
 
 export default function SetupWizard() {
   const navigate = useNavigate();
@@ -215,9 +225,9 @@ export default function SetupWizard() {
       setError(null);
       setErrors({});
 
-      if (!sessionName.trim()) {
-        setError('Please configure the academic session');
-        setErrors({ sessionName: 'Required field' });
+      if (!isValidAcademicSession(sessionName)) {
+        setError('Please configure the academic session using yyyy/yyyy format.');
+        setErrors({ sessionName: 'Use yyyy/yyyy format, for example 2026/2027' });
         return;
       }
 
@@ -399,7 +409,29 @@ export default function SetupWizard() {
               </div>
 
               <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
-                <Input label="Academic Session" placeholder="2024/2025" required error={errors.sessionName} value={sessionName} onChange={(e) => { setSessionName(e.target.value); clearError('sessionName'); }} />
+                <div className="mb-4 space-y-2">
+                  <label className="label">Academic Session <span className="text-destructive">*</span></label>
+                  <input
+                    list="academic-session-options"
+                    value={sessionName}
+                    onChange={(e) => {
+                      setSessionName(e.target.value);
+                      clearError('sessionName');
+                    }}
+                    placeholder="2026/2027"
+                    className={`flex h-10 w-full rounded-md border bg-slate-50 px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 ${errors.sessionName ? 'border-destructive focus:ring-destructive' : 'border-input'}`}
+                  />
+                  <datalist id="academic-session-options">
+                    {academicSessionOptions.map((option) => (
+                      <option key={option} value={option} />
+                    ))}
+                  </datalist>
+                  {errors.sessionName ? (
+                    <p className="text-xs font-medium text-destructive">{errors.sessionName}</p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Choose a session or type one in yyyy/yyyy format.</p>
+                  )}
+                </div>
                 <div>
                   <label className="label">Current Term</label>
                   <div className="mb-4 flex gap-2">

@@ -66,6 +66,47 @@ const findDateActiveSessionTerm = (sessions = [], today = new Date()) => {
   return null;
 };
 
+const calculateOutstandingBalances = async (schoolId, feeRows = []) => {
+  const feeGroups = new Map();
+
+  for (const fee of feeRows) {
+    const key = [fee.classId, fee.sessionId || '', fee.term || ''].join(':');
+    const current = feeGroups.get(key) || {
+      classId: fee.classId,
+      sessionId: fee.sessionId,
+      term: fee.term,
+      amount: 0,
+    };
+    current.amount += Number(fee.amount || 0);
+    feeGroups.set(key, current);
+  }
+
+  let totalOutstanding = 0;
+
+  for (const fee of feeGroups.values()) {
+    const students = await prisma.student.findMany({
+      where: { schoolId, classId: fee.classId, status: 'active', isActive: true },
+      select: { id: true },
+    });
+
+    for (const student of students) {
+      const payments = await prisma.payment.findMany({
+        where: {
+          schoolId,
+          studentId: student.id,
+          ...(fee.sessionId ? { sessionId: fee.sessionId } : {}),
+          ...(fee.term ? { term: fee.term } : {}),
+        },
+        select: { amount: true },
+      });
+      const paid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+      totalOutstanding += Math.max(fee.amount - paid, 0);
+    }
+  }
+
+  return totalOutstanding;
+};
+
 const buildStudentAttendanceSummary = (attendanceRows = [], studentId) => {
   const studentRecords = attendanceRows
     .map((attendance) => {
@@ -233,7 +274,7 @@ exports.getDashboardStats = async (req, res, next) => {
         },
       }),
       prisma.class.findMany({ where: { schoolId, isActive: true }, select: { id: true, name: true } }),
-      prisma.fee.findMany({ where: { schoolId, isActive: true }, select: { classId: true, amount: true } }),
+      prisma.fee.findMany({ where: { schoolId, isActive: true }, select: { classId: true, sessionId: true, term: true, amount: true } }),
       prisma.result.count({ where: { schoolId, isApproved: false } }),
       prisma.result.findMany({
         where: { schoolId, isApproved: false },
@@ -268,7 +309,7 @@ exports.getDashboardStats = async (req, res, next) => {
       }),
     ]);
 
-    const outstandingFees = feeClassRows.reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
+    const outstandingFees = await calculateOutstandingBalances(schoolId, feeClassRows);
 
     const attendanceTotal = attendanceCounts.reduce((sum, row) => sum + row._count._all, 0);
     const presentCount = attendanceCounts

@@ -7,6 +7,13 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+let activeRequests = 0;
+
+const emitNetworkBusy = () => {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('schoolos:network-busy', { detail: { active: activeRequests } }));
+};
+
 const normalizeHostname = (value = '') =>
   value.toLowerCase().trim().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
 
@@ -44,6 +51,8 @@ const getTenantHeaders = () => {
 
 // Attach token to every request
 api.interceptors.request.use((config) => {
+  activeRequests += 1;
+  emitNetworkBusy();
   const token = localStorage.getItem('schoolos_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   config.headers = {
@@ -55,8 +64,14 @@ api.interceptors.request.use((config) => {
 
 // Handle auth errors globally
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    activeRequests = Math.max(0, activeRequests - 1);
+    emitNetworkBusy();
+    return response;
+  },
   (error) => {
+    activeRequests = Math.max(0, activeRequests - 1);
+    emitNetworkBusy();
     if (error.response?.status === 401) {
       localStorage.removeItem('schoolos_token');
       localStorage.removeItem('schoolos_user');

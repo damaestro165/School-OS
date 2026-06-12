@@ -1,6 +1,22 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, CheckCheck, Menu, Search, School, Trash2 } from 'lucide-react';
+import {
+  Bell,
+  BookOpen,
+  CalendarCheck,
+  CheckCheck,
+  FileBarChart,
+  GraduationCap,
+  LayoutDashboard,
+  Menu,
+  Megaphone,
+  Search,
+  School,
+  Settings,
+  Trash2,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import { Input } from '../ui/input';
 import {
@@ -25,27 +41,27 @@ export default function Header() {
     : '/dashboard';
 
   const adminLinks = [
-    { label: 'Dashboard', path: '/dashboard' },
-    { label: 'Students', path: '/dashboard/students' },
-    { label: 'Staff', path: '/dashboard/staff' },
-    { label: 'Finances', path: '/dashboard/finances' },
-    { label: 'Academics', path: '/dashboard/academics' },
-    { label: 'Reports', path: '/dashboard/reports' },
-    { label: 'Settings', path: '/dashboard/settings' },
+    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { label: 'Students', path: '/dashboard/students', icon: GraduationCap },
+    { label: 'Staff', path: '/dashboard/staff', icon: Users },
+    { label: 'Finances', path: '/dashboard/finances', icon: Wallet },
+    { label: 'Academics', path: '/dashboard/academics', icon: BookOpen },
+    { label: 'Reports', path: '/dashboard/reports', icon: FileBarChart },
+    { label: 'Settings', path: '/dashboard/settings', icon: Settings },
   ];
 
   const teacherLinks = [
-    { label: 'Dashboard', path: '/dashboard' },
-    { label: 'My Classes', path: '/dashboard/attendance' },
-    { label: 'Results', path: '/dashboard/results-review' },
-    { label: 'Announcements', path: '/dashboard/announcements' },
+    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { label: 'My Classes', path: '/dashboard/attendance', icon: CalendarCheck },
+    { label: 'Results', path: '/dashboard/results-review', icon: FileBarChart },
+    { label: 'Announcements', path: '/dashboard/announcements', icon: Megaphone },
   ];
 
   const studentLinks = [
-    { label: 'Dashboard', path: '/dashboard' },
-    { label: 'My Record', path: studentRecordPath },
-    { label: 'Schedule', path: '/dashboard/schedule' },
-    { label: 'Announcements', path: '/dashboard/announcements' },
+    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { label: 'My Record', path: studentRecordPath, icon: GraduationCap },
+    { label: 'Schedule', path: '/dashboard/schedule', icon: CalendarCheck },
+    { label: 'Announcements', path: '/dashboard/announcements', icon: Megaphone },
   ];
 
   const navLinks = isAdmin ? adminLinks : isTeacher ? teacherLinks : studentLinks;
@@ -224,53 +240,54 @@ export default function Header() {
         ];
 
   return (
-    <header className="bg-white border-b border-border sticky top-0 z-20">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+    <header className="sticky top-0 z-30 border-b border-border bg-white md:fixed md:inset-y-0 md:left-0 md:w-72 md:border-b-0 md:border-r">
+      <div className="flex h-16 px-4 sm:px-6 md:h-full md:flex-col md:px-4 md:py-5">
+        <div className="flex min-w-0 flex-1 items-center justify-between md:w-full md:flex-col md:items-stretch md:justify-start">
           {/* Logo */}
-          <div className="flex items-center gap-3 pr-8 border-r border-border mr-4 h-full">
+          <div className="flex h-full items-center gap-3 pr-4 md:h-auto md:border-b md:border-border md:pb-5 md:pr-0">
             <div 
-              className="w-8 h-8 rounded-lg text-white flex items-center justify-center"
+              className="w-9 h-9 rounded-lg text-white flex shrink-0 items-center justify-center"
               style={{ backgroundColor: school?.primaryColor || 'var(--primary)' }}
             >
               <School size={18} />
             </div>
-            <span className="text-lg font-heading font-extrabold text-slate-800">
+            <span className="truncate text-lg font-heading font-extrabold text-slate-800">
               {school?.name || 'School OS'}
             </span>
           </div>
 
           {/* Navigation Links */}
-          <nav className="hidden md:flex flex-1 h-full items-center gap-2">
+          <nav className="hidden md:flex md:mt-6 md:flex-col md:gap-1">
             {navLinks.map((link) => (
               <NavLink
                 key={link.label}
                 to={link.path}
                 end={link.path === '/dashboard'}
                 className={({ isActive }) =>
-                  `px-4 h-full flex items-center text-sm font-semibold transition-colors border-b-2 ${
+                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
                     isActive
-                      ? 'border-primary text-primary'
-                      : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
                   }`
                 }
               >
+                <link.icon size={17} />
                 {link.label}
               </NavLink>
             ))}
           </nav>
 
           {/* Right side actions */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 md:mt-auto md:flex-col md:items-stretch">
             {/* Search */}
-            <div className="relative hidden lg:block w-72">
+            <div className="relative hidden w-full md:block">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="text"
                 placeholder={isAdmin ? 'Search students, staff, files...' : 'Search pages...'}
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                className="pl-9 bg-slate-50 border-transparent focus-visible:ring-primary focus-visible:border-primary rounded-full h-9"
+                className="pl-9 bg-slate-50 border-transparent focus-visible:ring-primary focus-visible:border-primary rounded-xl h-10"
               />
               {searchResults.length > 0 ? (
                 <div className="absolute left-0 right-0 top-11 z-30 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg">
@@ -295,6 +312,7 @@ export default function Header() {
               ) : null}
             </div>
 
+            <div className="flex items-center gap-2 md:border-t md:border-border md:pt-4">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="rounded-full p-2 text-slate-500 transition-colors hover:bg-slate-100 md:hidden">
@@ -372,14 +390,11 @@ export default function Header() {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Vertical divider */}
-            <div className="mx-2 hidden h-8 w-px bg-border sm:block" />
-
             {/* Profile */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-slate-50">
-                  <div className="hidden sm:block text-right">
+                <button className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-slate-50 md:flex-1">
+                  <div className="hidden min-w-0 flex-1 text-left sm:block">
                     <p className="text-sm font-bold text-slate-800">
                       {user?.firstName ? `${user.firstName} ${user.lastName}` : 'School OS Account'}
                     </p>
@@ -412,6 +427,7 @@ export default function Header() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            </div>
           </div>
         </div>
       </div>

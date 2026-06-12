@@ -7,12 +7,14 @@ import {
   PenLine,
   Plus,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import { toast } from '../../hooks/use-toast';
 import { settingsService, teacherService } from '../../services';
 import useAuthStore from '../../store/authStore';
+import { isValidAcademicSession } from '../../utils/validation';
 
 const defaultTerms = [
   { name: 'First Term', startDate: '', endDate: '' },
@@ -25,6 +27,24 @@ const classSeriesPresets = [
   { label: 'Primary 1-6', level: 'Primary', names: ['Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'] },
   { label: 'JSS 1-3', level: 'Junior Secondary', names: ['JSS 1', 'JSS 2', 'JSS 3'] },
   { label: 'SS 1-3', level: 'Senior Secondary', names: ['SS 1', 'SS 2', 'SS 3'] },
+];
+
+const subjectPresets = [
+  { name: 'Mathematics', code: 'MTH' },
+  { name: 'English Language', code: 'ENG' },
+  { name: 'Basic Science', code: 'BSC' },
+  { name: 'Basic Technology', code: 'BTE' },
+  { name: 'Computer Studies', code: 'ICT' },
+  { name: 'Social Studies', code: 'SOS' },
+  { name: 'Civic Education', code: 'CIV' },
+  { name: 'Business Studies', code: 'BUS' },
+  { name: 'Agricultural Science', code: 'AGR' },
+  { name: 'Biology', code: 'BIO' },
+  { name: 'Chemistry', code: 'CHE' },
+  { name: 'Physics', code: 'PHY' },
+  { name: 'Economics', code: 'ECO' },
+  { name: 'Government', code: 'GOV' },
+  { name: 'Literature in English', code: 'LIT' },
 ];
 
 function formatDate(value) {
@@ -183,6 +203,14 @@ export default function Academics() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!isValidAcademicSession(formData.name)) {
+      toast({
+        variant: 'destructive',
+        title: 'Invalid session name',
+        description: 'Use yyyy/yyyy format, for example 2026/2027.',
+      });
+      return;
+    }
     setSubmitting(true);
     try {
       const payload = {
@@ -317,6 +345,37 @@ export default function Academics() {
         title: 'Subject creation failed',
         description: err.response?.data?.error || 'The subject could not be created.',
       });
+    } finally {
+      setSavingStructure(false);
+    }
+  };
+
+  const handleAddSubjectPreset = async (subject) => {
+    try {
+      setSavingStructure(true);
+      await settingsService.createSubject(subject);
+      await loadSettings();
+      toast({ variant: 'success', title: 'Subject added', description: `${subject.name} is now available.` });
+    } catch (err) {
+      const message = err.response?.data?.error || 'The subject could not be added.';
+      toast({
+        variant: message.toLowerCase().includes('unique') || message.toLowerCase().includes('duplicate') ? 'default' : 'destructive',
+        title: message.toLowerCase().includes('unique') || message.toLowerCase().includes('duplicate') ? 'Subject already exists' : 'Subject failed',
+        description: message,
+      });
+    } finally {
+      setSavingStructure(false);
+    }
+  };
+
+  const handleDeleteSubject = async (subjectId, subjectName) => {
+    try {
+      setSavingStructure(true);
+      await settingsService.deleteSubject(subjectId);
+      await loadSettings();
+      toast({ variant: 'success', title: 'Subject removed', description: `${subjectName} has been removed from active subjects.` });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Subject removal failed', description: err.response?.data?.error || 'The subject could not be removed.' });
     } finally {
       setSavingStructure(false);
     }
@@ -577,6 +636,22 @@ export default function Academics() {
 
               <div className={`${activeSection === 'classes' ? 'hidden' : ''} rounded-2xl border border-slate-200 p-5`}>
                 <h3 className="text-lg font-bold text-slate-900">Create Subject</h3>
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-sm font-bold text-slate-800">Common subjects</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {subjectPresets.map((subject) => (
+                      <button
+                        key={subject.code}
+                        type="button"
+                        onClick={() => handleAddSubjectPreset(subject)}
+                        disabled={savingStructure || settingsData.subjects.some((item) => item.name.toLowerCase() === subject.name.toLowerCase())}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {subject.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <form onSubmit={handleCreateSubject} className="mt-4 space-y-3">
                   <Input label="Subject Name" value={newSubject.name} onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })} placeholder="Mathematics" />
                   <Input label="Subject Code" value={newSubject.code} onChange={(e) => setNewSubject({ ...newSubject, code: e.target.value })} placeholder="MTH" />
@@ -586,7 +661,12 @@ export default function Academics() {
                   {settingsData.subjects.map((item) => (
                     <div key={item._id} className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm">
                       <span className="font-medium text-slate-800">{item.name}</span>
-                      <span className="text-slate-500">{item.code || 'No code'}</span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-slate-500">{item.code || 'No code'}</span>
+                        <button type="button" onClick={() => handleDeleteSubject(item._id, item.name)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Remove subject">
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

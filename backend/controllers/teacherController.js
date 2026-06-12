@@ -120,6 +120,9 @@ exports.createTeacher = async (req, res, next) => {
     await ensureSubjectIds(subjects, schoolId);
     await ensureClassIds(assignedClasses, schoolId);
     await ensureClassIds(classTeacherClasses, schoolId);
+    if (Array.isArray(classTeacherClasses) && classTeacherClasses.length > 1) {
+      return res.status(400).json({ success: false, error: 'A staff member can be class teacher for only one class at a time' });
+    }
 
     const existing = await prisma.user.findFirst({
       where: { schoolId, email: String(email).toLowerCase() },
@@ -223,6 +226,9 @@ exports.updateTeacher = async (req, res, next) => {
 
     if (updateData.classTeacherClasses) {
       await ensureClassIds(updateData.classTeacherClasses, schoolId);
+      if (updateData.classTeacherClasses.length > 1) {
+        return res.status(400).json({ success: false, error: 'A staff member can be class teacher for only one class at a time' });
+      }
     }
 
     const resolvedStatus = updateData.status || null;

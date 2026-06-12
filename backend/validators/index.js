@@ -28,6 +28,13 @@ const allowedAnnouncementPriorities = ['general', 'important', 'urgent'];
 const allowedAnnouncementAudiences = ['all', 'staff', 'students'];
 const allowedClassLevels = ['Nursery', 'Primary', 'Junior Secondary', 'Senior Secondary'];
 
+const isAcademicSessionName = (value = '') => {
+  const session = String(value).trim();
+  if (!/^\d{4}\/\d{4}$/.test(session)) return false;
+  const [start, end] = session.split('/').map(Number);
+  return end === start + 1;
+};
+
 const authValidators = {
   login: [
     body('identifier').optional({ values: 'falsy' }).trim(),
@@ -82,6 +89,10 @@ const setupValidators = {
   ],
   configureAcademic: [
     body('sessionName').optional({ values: 'falsy' }).trim(),
+    body('sessionName').optional({ values: 'falsy' }).custom((value) => {
+      if (!isAcademicSessionName(value)) throw new Error('Academic session must use yyyy/yyyy format, for example 2026/2027');
+      return true;
+    }),
     body('currentTerm').optional({ values: 'falsy' }).isIn(allowedTerms).withMessage('Current term is invalid'),
     body('classes').optional().isArray().withMessage('Classes must be an array'),
     body('classes.*.name').optional().trim().notEmpty().withMessage('Each class must have a name'),
@@ -253,6 +264,10 @@ const settingsValidators = {
   ],
   createSession: [
     body('name').trim().notEmpty().withMessage('Session name is required'),
+    body('name').custom((value) => {
+      if (!isAcademicSessionName(value)) throw new Error('Session name must use yyyy/yyyy format, for example 2026/2027');
+      return true;
+    }),
     body('startDate').optional({ values: 'falsy' }).isISO8601().withMessage('Session start date must be valid'),
     body('endDate').optional({ values: 'falsy' }).isISO8601().withMessage('Session end date must be valid'),
     body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
@@ -264,6 +279,10 @@ const settingsValidators = {
   updateSession: [
     idParam('id', 'Session ID'),
     body('name').optional({ values: 'falsy' }).trim().notEmpty().withMessage('Session name cannot be empty'),
+    body('name').optional({ values: 'falsy' }).custom((value) => {
+      if (!isAcademicSessionName(value)) throw new Error('Session name must use yyyy/yyyy format, for example 2026/2027');
+      return true;
+    }),
     body('startDate').optional({ values: 'falsy' }).isISO8601().withMessage('Session start date must be valid'),
     body('endDate').optional({ values: 'falsy' }).isISO8601().withMessage('Session end date must be valid'),
     body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),

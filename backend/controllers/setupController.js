@@ -193,6 +193,16 @@ exports.configureAcademic = async (req, res, next) => {
   try {
     const { sessionName, currentTerm, classes, subjects } = req.body;
     const schoolId = req.user.schoolId;
+    const resolvedSessionName = String(sessionName || '').trim() || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`;
+
+    if (!/^\d{4}\/\d{4}$/.test(resolvedSessionName)) {
+      return res.status(400).json({ success: false, error: 'Academic session must use yyyy/yyyy format, for example 2026/2027' });
+    }
+
+    const [startYear, endYear] = resolvedSessionName.split('/').map(Number);
+    if (endYear !== startYear + 1) {
+      return res.status(400).json({ success: false, error: 'Academic session years must be consecutive, for example 2026/2027' });
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       await tx.session.updateMany({
@@ -203,7 +213,7 @@ exports.configureAcademic = async (req, res, next) => {
       const session = await tx.session.create({
         data: {
           schoolId,
-          name: sessionName || `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
+          name: resolvedSessionName,
           isActive: true,
           terms: {
             create: buildSessionTermsInput([

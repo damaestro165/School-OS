@@ -18,6 +18,14 @@ const CATEGORY_PERMISSIONS = {
   support: ['announcements.read'],
 };
 
+const STAFF_ID_PREFIX = {
+  teacher: 'TCH',
+  admin: 'ADM',
+  administrator: 'ADM',
+  accountant: 'ACC',
+  support: 'SUP',
+};
+
 function getInitials(staff) {
   return `${staff?.firstName?.[0] || ''}${staff?.lastName?.[0] || ''}`.trim() || 'T';
 }
@@ -34,6 +42,23 @@ function getDepartmentClasses(staff) {
 
 function getStaffStatus(staff) {
   return staff?.status || 'active';
+}
+
+function getStaffId(staff) {
+  const category = staff.staffCategory || staff.role || 'support';
+  const prefix = STAFF_ID_PREFIX[category] || STAFF_ID_PREFIX[staff.role] || 'STF';
+  return `${prefix}-${staff._id?.slice(-6).toUpperCase() || '000000'}`;
+}
+
+function getAssignmentSummary(staff) {
+  if (staff.role !== 'teacher' && staff.staffCategory !== 'teacher') {
+    return { subjects: 'Not available', classes: 'Not available' };
+  }
+
+  return {
+    subjects: staff.subjects?.length > 0 ? staff.subjects.map((subject) => subject.name).join(', ') : 'No subjects assigned',
+    classes: staff.assignedClasses?.length > 0 ? staff.assignedClasses.map((item) => item.name).join(', ') : 'No teaching classes attached',
+  };
 }
 
 export default function StaffManagement() {
@@ -154,7 +179,7 @@ export default function StaffManagement() {
       emergencyContact: { name: '', relationship: '', phone: '' },
       employmentHistory: [],
       documents: [],
-      permissions: [],
+      permissions: CATEGORY_PERMISSIONS.teacher,
     });
     setIsModalOpen(true);
   };
@@ -213,6 +238,9 @@ export default function StaffManagement() {
     if (!formData.email?.trim() || !isValidEmail(formData.email)) nextErrors.email = 'Valid email is required';
     if (formData.phone && !isValidPhone(formData.phone)) nextErrors.phone = 'Invalid phone format (+...)';
     if (formData.emergencyContact?.phone && !isValidPhone(formData.emergencyContact.phone)) nextErrors.emergencyPhone = 'Invalid phone format';
+    if ((formData.classTeacherClasses || []).length > 1) {
+      nextErrors.classTeacherClasses = 'A staff member can be the class teacher for only one class at a time.';
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -518,15 +546,15 @@ export default function StaffManagement() {
                         </div>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-6 py-4 font-medium text-slate-600">TCH-{staff._id?.slice(-4).toUpperCase() || '0000'}</td>
+                    <td className="whitespace-nowrap px-6 py-4 font-medium text-slate-600">{getStaffId(staff)}</td>
                     <td className="whitespace-nowrap px-6 py-4">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getDepartmentClasses(staff)}`}>
                         {getDepartmentLabel(staff)}
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-6 py-4">
-                      <p className="text-sm font-semibold text-slate-800">{staff.subjects?.length > 0 ? staff.subjects.map((subject) => subject.name).join(', ') : 'No subjects assigned'}</p>
-                      <p className="text-xs text-slate-500">{staff.assignedClasses?.length > 0 ? staff.assignedClasses.map((item) => item.name).join(', ') : 'No teaching classes attached'}</p>
+                      <p className="text-sm font-semibold text-slate-800">{getAssignmentSummary(staff).subjects}</p>
+                      <p className="text-xs text-slate-500">{getAssignmentSummary(staff).classes}</p>
                       {staff.classTeacherClasses?.length > 0 ? (
                         <p className="mt-1 text-xs font-semibold text-blue-600">Class teacher: {staff.classTeacherClasses.map((item) => item.name).join(', ')}</p>
                       ) : null}

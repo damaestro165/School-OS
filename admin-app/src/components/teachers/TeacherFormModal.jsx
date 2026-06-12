@@ -90,7 +90,21 @@ export default function TeacherFormModal({
                   <Input label="Last Name" required error={errors.lastName} value={formData.lastName} onChange={(e) => { setFormData({ ...formData, lastName: e.target.value }); if (errors.lastName) setErrors({ ...errors, lastName: null }); }} />
                   <Input label="Email Address" type="email" required error={errors.email} value={formData.email} onChange={(e) => { setFormData({ ...formData, email: e.target.value }); if (errors.email) setErrors({ ...errors, email: null }); }} />
                   <Input label="Phone Number" type="tel" error={errors.phone} value={formData.phone} onChange={(e) => { setFormData({ ...formData, phone: e.target.value }); if (errors.phone) setErrors({ ...errors, phone: null }); }} />
-                  <Select label="System Role" value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })}>
+                  <Select
+                    label="System Role"
+                    value={formData.role}
+                    onChange={(e) => {
+                      const nextRole = e.target.value;
+                      const nextCategory = nextRole === 'admin' ? 'administrator' : nextRole === 'accountant' ? 'accountant' : 'teacher';
+                      setFormData({
+                        ...formData,
+                        role: nextRole,
+                        staffCategory: nextCategory,
+                        department: nextRole === 'admin' ? 'Administration' : nextRole === 'accountant' ? 'Bursary' : formData.department || 'Teaching',
+                        permissions: permissionPresets[nextCategory] || formData.permissions || [],
+                      });
+                    }}
+                  >
                     <option value="teacher">Teacher</option>
                     <option value="admin">Administrator</option>
                     <option value="accountant">Accountant</option>
@@ -203,6 +217,9 @@ export default function TeacherFormModal({
 
                 <div className="rounded-2xl border border-slate-200 p-5">
                   <h4 className="mb-3 text-sm font-bold uppercase tracking-[0.12em] text-slate-500">Class Teacher Assignment</h4>
+                  {errors.classTeacherClasses ? (
+                    <p className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{errors.classTeacherClasses}</p>
+                  ) : null}
                   {classOptions.length > 0 ? (
                     <div className="grid gap-3 sm:grid-cols-2">
                       {classOptions.map((item) => (

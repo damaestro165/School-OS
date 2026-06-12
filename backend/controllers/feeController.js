@@ -161,10 +161,20 @@ exports.getOutstandingFees = async (req, res, next) => {
       },
     });
 
+    const groupedFees = Array.from(
+      fees.reduce((acc, fee) => {
+        const key = [fee.classId, fee.sessionId, fee.term].join(':');
+        const current = acc.get(key) || { ...fee, amount: 0 };
+        current.amount = Number(current.amount || 0) + Number(fee.amount || 0);
+        acc.set(key, current);
+        return acc;
+      }, new Map()).values()
+    );
+
     const report = [];
-    for (const fee of fees) {
+    for (const fee of groupedFees) {
       const students = await prisma.student.findMany({
-        where: { schoolId, classId: fee.classId, status: 'active' },
+        where: { schoolId, classId: fee.classId, status: 'active', isActive: true },
         select: { id: true, firstName: true, lastName: true, studentId: true },
       });
 
@@ -173,8 +183,8 @@ exports.getOutstandingFees = async (req, res, next) => {
           where: {
             schoolId,
             studentId: student.id,
-            ...(session ? { sessionId: session } : {}),
-            ...(term ? { term: toTermEnum(term) } : {}),
+            sessionId: fee.sessionId,
+            term: fee.term,
           },
           select: { amount: true },
         });

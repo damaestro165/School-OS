@@ -151,7 +151,7 @@ export default function Students() {
         <div className="flex flex-wrap items-center gap-3">
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleBulkImport} disabled={importing} />
           <Button variant="outline" icon={Download} type="button" onClick={handleDownloadTemplate}>
-            Download Template
+            Download Excel Template
           </Button>
           <Button variant="outline" icon={CalendarCheck2} onClick={() => navigate('/dashboard/attendance')}>
             Attendance
@@ -181,7 +181,7 @@ export default function Students() {
             onClick={() => fileInputRef.current?.click()}
             className="h-10"
           >
-            Bulk Import
+            Bulk Import Excel
           </Button>
         </div>
       </section>

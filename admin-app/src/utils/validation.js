@@ -20,6 +20,19 @@ export const validateRequired = (value) => {
   return null;
 };
 
+export const isValidAcademicSession = (value) => {
+  const session = String(value || '').trim();
+  if (!/^\d{4}\/\d{4}$/.test(session)) return false;
+
+  const [start, end] = session.split('/').map(Number);
+  return end === start + 1;
+};
+
+export const getAcademicSessionOptions = (baseYear = new Date().getFullYear()) => {
+  const years = [baseYear - 1, baseYear, baseYear + 1, baseYear + 2];
+  return years.map((year) => `${year}/${year + 1}`);
+};
+
 export const mapApiValidationErrors = (payload) => {
   const details = payload?.details;
   if (!Array.isArray(details)) return {};
