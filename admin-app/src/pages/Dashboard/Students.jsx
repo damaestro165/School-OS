@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, CalendarCheck2, Download, GraduationCap, Plus, Search, Upload, Users, Wallet } from 'lucide-react';
+import { BarChart3, CalendarCheck2, GraduationCap, Plus, Search, Upload, Users, Wallet } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import PageLoader from '../../components/common/PageLoader';
@@ -120,24 +120,6 @@ export default function Students() {
     }
   };
 
-  const handleDownloadTemplate = async () => {
-    try {
-      const blob = await studentService.downloadBulkImportTemplate();
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'student-bulk-import-template.xlsx';
-      link.click();
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      toast({
-        variant: 'destructive',
-        title: 'Template download failed',
-        description: err.response?.data?.error || 'The import template could not be downloaded.',
-      });
-    }
-  };
-
   if (loading) {
     return <PageLoader label="Loading students..." />;
   }
@@ -151,8 +133,20 @@ export default function Students() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleBulkImport} disabled={importing} />
-          <Button variant="outline" icon={Download} type="button" onClick={handleDownloadTemplate}>
-            Download Excel Template
+          <Select label="Import Destination" value={bulkImportClass} onChange={(event) => setBulkImportClass(event.target.value)} className="mb-0 w-56">
+            <option value="">Select class</option>
+            {sortedClasses.map((item) => (
+              <option key={item._id} value={item._id}>{item.name}</option>
+            ))}
+          </Select>
+          <Button
+            variant="outline"
+            icon={Upload}
+            loading={importing}
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Bulk Import Excel
           </Button>
           <Button variant="outline" icon={CalendarCheck2} onClick={() => navigate('/dashboard/attendance')}>
             Attendance
@@ -162,30 +156,6 @@ export default function Students() {
           </Button>
         </div>
       </div>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 lg:grid-cols-[minmax(220px,280px)_1fr_auto] lg:items-end">
-          <Select label="Import Destination" value={bulkImportClass} onChange={(event) => setBulkImportClass(event.target.value)} className="mb-0">
-            <option value="">Select class</option>
-            {sortedClasses.map((item) => (
-              <option key={item._id} value={item._id}>{item.name}</option>
-            ))}
-          </Select>
-          <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
-            Choose the class first, then import the spreadsheet. New setup now creates separate classes like JSS 1, JSS 2, JSS 3 and SS 1, SS 2, SS 3.
-          </div>
-          <Button
-            variant="outline"
-            icon={Upload}
-            loading={importing}
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="h-10"
-          >
-            Bulk Import Excel
-          </Button>
-        </div>
-      </section>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div className="stat-card">

@@ -46,6 +46,7 @@ export default function Header() {
     { label: 'Staff', path: '/dashboard/staff', icon: Users },
     { label: 'Finances', path: '/dashboard/finances', icon: Wallet },
     { label: 'Academics', path: '/dashboard/academics', icon: BookOpen },
+    { label: 'Attendance Management', path: '/dashboard/attendance', icon: CalendarCheck },
     { label: 'Reports', path: '/dashboard/reports', icon: FileBarChart },
     { label: 'Settings', path: '/dashboard/settings', icon: Settings },
   ];

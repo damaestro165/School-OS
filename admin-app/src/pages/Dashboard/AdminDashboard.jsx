@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
-  Clock3,
   FileCheck2,
   FileText,
   Globe,
@@ -52,6 +51,14 @@ const statCards = [
     accent: 'bg-violet-100 text-violet-600',
     format: (value) => Number(value || 0).toLocaleString(),
     helper: 'Teachers and staff currently active',
+  },
+  {
+    key: 'subjectsConfigured',
+    label: 'Subjects Configured',
+    icon: ClipboardList,
+    accent: 'bg-sky-100 text-sky-600',
+    format: (value) => Number(value || 0).toLocaleString(),
+    helper: 'Subjects available for class setup',
   },
 ];
 
@@ -197,7 +204,7 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {currentStats.map((card) => (
           <div
             key={card.key}
@@ -431,37 +438,6 @@ export default function AdminDashboard() {
             >
               Reports
               <ChevronRight size={16} className="text-slate-400" />
-            </button>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-heading font-extrabold text-slate-900">Admin Snapshot</h2>
-          <p className="mt-1 text-sm text-slate-500">A quick read on current school operations.</p>
-          <div className="mt-5 space-y-4">
-            <div className="rounded-xl bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">Pending result approvals</p>
-              <p className="mt-1 text-2xl font-extrabold text-slate-900">{pendingResults.count}</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">Attendance health</p>
-              <p className="mt-1 text-2xl font-extrabold text-slate-900">
-                {Number(dashboardData?.averageAttendance || 0)}%
-              </p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">Outstanding balances</p>
-              <p className="mt-1 text-2xl font-extrabold text-slate-900">
-                ${Number(dashboardData?.outstandingFees || 0).toLocaleString()}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard/attendance')}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50"
-            >
-              Open attendance register
-              <Clock3 size={16} className="text-slate-400" />
             </button>
           </div>
         </section>

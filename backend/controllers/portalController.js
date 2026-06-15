@@ -376,6 +376,7 @@ exports.getDashboardStats = async (req, res, next) => {
         outstandingFees,
         averageAttendance,
         activeStaff: totalTeachers || school?.totalTeachers || 0,
+        subjectsConfigured: subjectsCount,
         term: toTermLabel(school?.currentTerm),
         pendingResults,
         recentActivities: recentActivities.length > 0

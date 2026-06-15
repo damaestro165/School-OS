@@ -437,7 +437,7 @@ export default function StaffManagement() {
             <div className="space-y-1 p-2">
               <button className="flex w-full items-center gap-3 rounded-lg bg-blue-50/50 px-3 py-2.5 text-sm font-semibold text-blue-700 transition-colors"><Users size={16} /> All Staff</button>
               <button onClick={() => navigate('/dashboard/academics')} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"><Briefcase size={16} /> Manage Subjects</button>
-              <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"><FileText size={16} /> Payroll</button>
+              <button onClick={() => navigate('/dashboard/finances')} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"><FileText size={16} /> Payroll</button>
             </div>
           </div>
 
