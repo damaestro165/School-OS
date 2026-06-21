@@ -64,11 +64,13 @@ function toInputDate(value) {
 }
 
 function getTermStatus(term, school, session) {
-  if (school?.currentSession === session?._id && school?.currentTerm === term?.name) return 'active';
+  const currentSessionId = school?.currentSession?._id || school?.currentSession;
+  const sessionId = session?._id || session?.id;
+  if (currentSessionId === sessionId && school?.currentTerm === term?.name) return 'active';
   const termOrder = ['First Term', 'Second Term', 'Third Term'];
   const currentIndex = termOrder.indexOf(school?.currentTerm);
   const termIndex = termOrder.indexOf(term?.name);
-  if (school?.currentSession === session?._id && termIndex < currentIndex) return 'completed';
+  if (currentSessionId === sessionId && termIndex < currentIndex) return 'completed';
   return 'upcoming';
 }
 
