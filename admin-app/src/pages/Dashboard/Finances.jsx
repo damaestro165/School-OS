@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CreditCard, Download, Landmark, Pencil, ReceiptText, Wallet } from 'lucide-react';
+import useAuthStore from '../../store/authStore';
 import Input from '../../components/common/Input';
 import { Select, Textarea } from '../../components/common/Input';
 import Button from '../../components/common/Button';
@@ -23,6 +24,8 @@ function downloadBlob(content, filename, type = 'text/html') {
 }
 
 export default function Finances() {
+  const role = useAuthStore((state) => state.user?.role);
+  const isAdmin = role === 'admin';
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [settingsData, setSettingsData] = useState({ sessions: [], classes: [], school: null });
@@ -304,6 +307,38 @@ export default function Finances() {
     }
   };
 
+  const handleReversePayment = async (paymentId) => {
+    const reason = window.prompt("Please enter the reason for reversing this payment:");
+    if (reason === null) return; // User cancelled
+    if (!reason.trim()) {
+      toast({
+        variant: 'destructive',
+        title: 'Reversal cancelled',
+        description: 'A reason is required to reverse a payment.',
+      });
+      return;
+    }
+
+    try {
+      setRefreshing(true);
+      await feeService.reversePayment(paymentId, reason.trim());
+      toast({
+        variant: 'success',
+        title: 'Payment reversed',
+        description: 'The payment has been reversed and the student ledger updated.',
+      });
+      await loadPage();
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Reversal failed',
+        description: err.response?.data?.error || 'The payment could not be reversed.',
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   if (loading) {
     return <PageLoader label="Loading financial records..." />;
   }
@@ -565,14 +600,28 @@ export default function Finances() {
                   <td className="px-6 py-4 text-slate-600">{payment.student?.class?.name || 'No class'}</td>
                   <td className="px-6 py-4"><Badge variant="gray">{payment.paymentMethod}</Badge></td>
                   <td className="px-6 py-4 text-slate-600">{payment.receiptNumber}</td>
-                  <td className="px-6 py-4 font-semibold text-slate-900">{formatCurrency(payment.amount)}</td>
+                  <td className="px-6 py-4 font-semibold text-slate-900">
+                    <span className={payment.status === 'reversed' ? 'line-through text-slate-400 font-normal' : ''}>
+                      {formatCurrency(payment.amount)}
+                    </span>
+                    {payment.status === 'reversed' && (
+                      <Badge variant="danger" className="ml-2 text-[10px] py-0.5 px-1.5">Reversed</Badge>
+                    )}
+                  </td>
                   <td className="px-6 py-4">
-                    <button onClick={() => downloadReceipt(payment)} className="mr-3 inline-flex items-center gap-1 text-blue-600 hover:text-blue-700">
-                      <Download size={14} /> Download
-                    </button>
-                    <button onClick={() => printReceipt(payment)} className="text-slate-500 hover:text-slate-700">
-                      Print
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button onClick={() => downloadReceipt(payment)} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700">
+                        <Download size={14} /> Download
+                      </button>
+                      <button onClick={() => printReceipt(payment)} className="text-slate-500 hover:text-slate-700">
+                        Print
+                      </button>
+                      {payment.status !== 'reversed' && isAdmin && (
+                        <button onClick={() => handleReversePayment(payment._id)} className="text-red-600 hover:text-red-700 font-medium text-sm">
+                          Reverse
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )) : (

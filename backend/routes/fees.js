@@ -6,6 +6,7 @@ const { feeValidators } = require('../validators');
 const {
   getFees, createFee, updateFee,
   recordPayment, getStudentPayments, getOutstandingFees, getPayments,
+  reversePayment, getStudentLedger,
 } = require('../controllers/feeController');
 
 // Fees
@@ -14,7 +15,9 @@ router.route('/fees/:id').put(protect, authorize('admin'), ...validate(feeValida
 
 // Payments
 router.route('/payments').get(protect, authorize('admin'), getPayments).post(protect, authorize('admin'), ...validate(feeValidators.recordPayment), recordPayment);
+router.post('/payments/:id/reverse', protect, authorize('admin'), reversePayment);
 router.get('/payments/outstanding', protect, authorize('admin'), getOutstandingFees);
 router.get('/payments/student/:studentId', protect, authorizeStudentRecordAccess('studentId'), ...validate(feeValidators.paymentStudentParam), getStudentPayments);
+router.get('/payments/student/:studentId/ledger', protect, authorizeStudentRecordAccess('studentId'), getStudentLedger);
 
 module.exports = router;

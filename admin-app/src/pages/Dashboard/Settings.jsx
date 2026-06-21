@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Globe, Palette, School, ShieldCheck } from 'lucide-react';
-import Input, { Textarea } from '../../components/common/Input';
+import { Globe, History, Palette, School, ShieldCheck } from 'lucide-react';
+import Input, { Select, Textarea } from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import { toast } from '../../hooks/use-toast';
 import { authService, settingsService } from '../../services';
@@ -36,6 +36,91 @@ export default function Settings() {
     newPassword: '',
     confirmPassword: '',
   });
+
+  const [activeTab, setActiveTab] = useState('general'); // 'general' or 'activity'
+  const [logs, setLogs] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsTotal, setLogsTotal] = useState(0);
+  const [logsPages, setLogsPages] = useState(1);
+  const [logsFilters, setLogsFilters] = useState({
+    search: '',
+    action: '',
+    startDate: '',
+    endDate: '',
+    page: 1,
+  });
+
+  const loadAuditLogs = async (currentFilters = logsFilters) => {
+    try {
+      setLogsLoading(true);
+      const params = {
+        page: currentFilters.page,
+        limit: 20,
+      };
+      if (currentFilters.search) params.search = currentFilters.search;
+      if (currentFilters.action) params.action = currentFilters.action;
+      if (currentFilters.startDate) params.startDate = currentFilters.startDate;
+      if (currentFilters.endDate) params.endDate = currentFilters.endDate;
+
+      const res = await settingsService.getAuditLogs(params);
+      setLogs(res.data || []);
+      setLogsTotal(res.pagination?.total || 0);
+      setLogsPages(res.pagination?.pages || 1);
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Unable to load audit logs',
+        description: err.response?.data?.error || 'Audit logs could not be loaded.',
+      });
+    } finally {
+      setLogsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'activity') {
+      loadAuditLogs();
+    }
+  }, [activeTab, logsFilters.page, logsFilters.action, logsFilters.startDate, logsFilters.endDate]);
+
+  const handleLogsFilterSubmit = (e) => {
+    e.preventDefault();
+    setLogsFilters((prev) => ({ ...prev, page: 1 }));
+    loadAuditLogs({ ...logsFilters, page: 1 });
+  };
+
+  const handleLogsFilterReset = () => {
+    const defaultFilters = { search: '', action: '', startDate: '', endDate: '', page: 1 };
+    setLogsFilters(defaultFilters);
+    loadAuditLogs(defaultFilters);
+  };
+
+  function formatDateTime(value) {
+    if (!value) return 'Not available';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Not available';
+    return date.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function formatLogDetails(detailsStr) {
+    try {
+      const parsed = JSON.parse(detailsStr);
+      if (typeof parsed === 'object' && parsed !== null) {
+        return Object.entries(parsed)
+          .map(([key, val]) => `${key}: ${typeof val === 'object' ? JSON.stringify(val) : val}`)
+          .join(', ');
+      }
+    } catch (e) {
+      // Not a JSON or parse failed
+    }
+    return detailsStr;
+  }
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -209,7 +294,35 @@ export default function Settings() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_0.8fr]">
+      {/* Tabs */}
+      <div className="flex border-b border-slate-200">
+        <button
+          type="button"
+          className={`px-6 py-3 font-semibold text-sm border-b-2 transition-colors ${
+            activeTab === 'general'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+          onClick={() => setActiveTab('general')}
+        >
+          General Settings
+        </button>
+        <button
+          type="button"
+          className={`px-6 py-3 font-semibold text-sm border-b-2 transition-colors flex items-center gap-2 ${
+            activeTab === 'activity'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+          onClick={() => setActiveTab('activity')}
+        >
+          <History size={16} />
+          Activity History
+        </button>
+      </div>
+
+      {activeTab === 'general' ? (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_0.8fr]">
         <form onSubmit={handleSubmit} className="space-y-6">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3">
@@ -406,6 +519,151 @@ export default function Settings() {
           </section>
         </div>
       </div>
+      ) : (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="mb-4 text-xl font-heading font-extrabold text-slate-900">Filter Activity History</h2>
+            <form onSubmit={handleLogsFilterSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4 items-end">
+              <Input
+                label="Search Keywords"
+                placeholder="Search action, details, user..."
+                value={logsFilters.search}
+                onChange={(e) => setLogsFilters((prev) => ({ ...prev, search: e.target.value }))}
+              />
+              <Select
+                label="Action"
+                value={logsFilters.action}
+                onChange={(e) => setLogsFilters((prev) => ({ ...prev, action: e.target.value }))}
+              >
+                <option value="">All Actions</option>
+                <option value="CREATE_STUDENT">Create Student</option>
+                <option value="UPDATE_STUDENT">Update Student</option>
+                <option value="DELETE_STUDENT">Delete Student</option>
+                <option value="BULK_TRANSFER_STUDENTS">Bulk Transfer Students</option>
+                <option value="RECORD_PAYMENT">Record Payment</option>
+                <option value="REVERSE_PAYMENT">Reverse Payment</option>
+                <option value="UPDATE_SETTINGS">Update Settings</option>
+                <option value="APPROVE_RESULT">Approve Result</option>
+                <option value="CREATE_ANNOUNCEMENT">Create Announcement</option>
+                <option value="DELETE_ANNOUNCEMENT">Delete Announcement</option>
+              </Select>
+              <Input
+                label="Start Date"
+                type="date"
+                value={logsFilters.startDate}
+                onChange={(e) => setLogsFilters((prev) => ({ ...prev, startDate: e.target.value }))}
+              />
+              <Input
+                label="End Date"
+                type="date"
+                value={logsFilters.endDate}
+                onChange={(e) => setLogsFilters((prev) => ({ ...prev, endDate: e.target.value }))}
+              />
+              <div className="sm:col-span-2 md:col-span-4 flex justify-end gap-3 mt-2">
+                <Button type="button" variant="outline" onClick={handleLogsFilterReset}>
+                  Reset
+                </Button>
+                <Button type="submit" variant="primary">
+                  Apply Filters
+                </Button>
+              </div>
+            </form>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-slate-100 p-5 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-heading font-extrabold text-slate-900">Activity Logs</h2>
+                <p className="text-sm text-slate-500">Chronological trail of administrative actions.</p>
+              </div>
+              <span className="text-sm font-medium text-slate-500">
+                Total Logs: <span className="font-bold text-slate-900">{logsTotal}</span>
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-6 py-4">Date & Time</th>
+                    <th className="px-6 py-4">User</th>
+                    <th className="px-6 py-4">Action</th>
+                    <th className="px-6 py-4">Details</th>
+                    <th className="px-6 py-4">IP Address</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {logsLoading ? (
+                    <tr>
+                      <td colSpan="5" className="px-6 py-10 text-center text-slate-500">
+                        Loading activity history...
+                      </td>
+                    </tr>
+                  ) : logs.length > 0 ? (
+                    logs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50/60">
+                        <td className="px-6 py-4 whitespace-nowrap text-slate-500">
+                          {formatDateTime(log.createdAt)}
+                        </td>
+                        <td className="px-6 py-4">
+                          <p className="font-semibold text-slate-900">
+                            {log.user ? `${log.user.firstName} ${log.user.lastName}` : 'System'}
+                          </p>
+                          <p className="text-xs text-slate-500 capitalize">{log.user?.role || ''}</p>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 uppercase">
+                            {log.action.replaceAll('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 max-w-xs truncate text-slate-600" title={formatLogDetails(log.details)}>
+                          {formatLogDetails(log.details)}
+                        </td>
+                        <td className="px-6 py-4 text-slate-500">
+                          {log.ipAddress || '-'}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="5" className="px-6 py-10 text-center text-slate-500">
+                        No activity logs found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            {logsPages > 1 && (
+              <div className="flex items-center justify-between border-t border-slate-100 bg-white px-6 py-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={logsFilters.page <= 1 || logsLoading}
+                  onClick={() => setLogsFilters((prev) => ({ ...prev, page: prev.page - 1 }))}
+                >
+                  Previous
+                </Button>
+                <span className="text-sm text-slate-600">
+                  Page <span className="font-semibold text-slate-900">{logsFilters.page}</span> of{' '}
+                  <span className="font-semibold text-slate-900">{logsPages}</span>
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={logsFilters.page >= logsPages || logsLoading}
+                  onClick={() => setLogsFilters((prev) => ({ ...prev, page: prev.page + 1 }))}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

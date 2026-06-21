@@ -7,8 +7,10 @@ const {
   getSettings, getDashboardStats, updateSchoolProfile, createClass, createSubject, createDepartment, deleteClass, deleteSubject, deleteDepartment,
   createSession, updateSession, activateSession, verifyCustomDomain, assignClassTeacher,
 } = require('../controllers/portalController');
+const { getAuditLogs } = require('../controllers/auditController');
 
 router.get('/', protect, authorize('admin', 'teacher'), getSettings);
+router.get('/audit-logs', protect, authorize('admin'), getAuditLogs);
 router.get('/dashboard', protect, authorize('admin'), getDashboardStats);
 router.put('/school', protect, authorize('admin'), ...validate(settingsValidators.updateSchool), updateSchoolProfile);
 router.post('/school/verify-domain', protect, authorize('admin'), verifyCustomDomain);

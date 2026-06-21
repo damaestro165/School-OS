@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { CalendarDays, CreditCard, Download, Edit2, GraduationCap, Home, IdCard, Mail, Phone, RefreshCcw, UploadCloud, User2, Users, Wallet, X } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CalendarDays, CreditCard, Download, Edit2, GraduationCap, Home, IdCard, Mail, Phone, RefreshCcw, Trash2, UploadCloud, User2, Users, Wallet, X } from 'lucide-react';
 import { Badge } from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import Input, { Select } from '../../components/common/Input';
@@ -27,6 +27,7 @@ function formatStatusLabel(value) {
 
 export default function StudentProfile() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const role = useAuthStore((state) => state.user?.role);
   const isAdmin = role === 'admin';
   const [loading, setLoading] = useState(true);
@@ -34,6 +35,8 @@ export default function StudentProfile() {
   const [payments, setPayments] = useState([]);
   const [results, setResults] = useState([]);
   const [attendance, setAttendance] = useState(null);
+  const [ledger, setLedger] = useState(null);
+  const [deletingStudent, setDeletingStudent] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [classOptions, setClassOptions] = useState([]);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -58,12 +61,13 @@ export default function StudentProfile() {
     const loadProfile = async () => {
       try {
         setLoading(true);
-        const [studentRes, paymentsRes, resultsRes, attendanceRes, settingsRes] = await Promise.all([
+        const [studentRes, paymentsRes, resultsRes, attendanceRes, settingsRes, ledgerRes] = await Promise.all([
           studentService.getOne(id),
           feeService.getStudentPayments(id),
           resultService.getStudentResults(id),
           attendanceService.getStudent(id),
           isAdmin ? settingsService.getSettings() : Promise.resolve(null),
+          feeService.getStudentLedger(id).catch(() => ({ data: null })),
         ]);
 
         setStudent(studentRes.data || null);
@@ -71,6 +75,7 @@ export default function StudentProfile() {
         setResults(resultsRes.data || []);
         setAttendance(attendanceRes.data || null);
         setClassOptions(settingsRes?.data?.classes || []);
+        setLedger(ledgerRes?.data || null);
       } catch (err) {
         toast({
           variant: 'destructive',
@@ -84,6 +89,30 @@ export default function StudentProfile() {
 
     loadProfile();
   }, [id, isAdmin]);
+
+  const handleDeleteStudent = async () => {
+    if (!window.confirm("Are you sure you want to permanently delete this student record? This action cannot be undone.")) {
+      return;
+    }
+    try {
+      setDeletingStudent(true);
+      await studentService.delete(id);
+      toast({
+        variant: 'success',
+        title: 'Student deleted',
+        description: 'The student record has been permanently deleted.',
+      });
+      navigate('/dashboard/students');
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Delete failed',
+        description: err.response?.data?.error || 'The student record could not be deleted.',
+      });
+    } finally {
+      setDeletingStudent(false);
+    }
+  };
 
   const totalPaid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const approvedResults = useMemo(() => results.filter((result) => result.isApproved), [results]);
@@ -286,10 +315,20 @@ export default function StudentProfile() {
           </div>
           <div className="flex items-center gap-3">
             {isAdmin ? (
-              <Button variant="outline" onClick={openEditModal}>
-                <Edit2 size={16} className="mr-2" />
-                Edit Profile
-              </Button>
+              <>
+                <Button variant="outline" onClick={openEditModal}>
+                  <Edit2 size={16} className="mr-2" />
+                  Edit Profile
+                </Button>
+                <Button
+                  className="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 hover:text-red-700"
+                  onClick={handleDeleteStudent}
+                  loading={deletingStudent}
+                >
+                  <Trash2 size={16} className="mr-2" />
+                  Delete Student
+                </Button>
+              </>
             ) : null}
             <Button variant="outline" onClick={() => window.history.back()}>Back</Button>
           </div>
@@ -442,6 +481,57 @@ export default function StudentProfile() {
                     </tr>
                   )) : (
                     <tr><td colSpan="4" className="px-6 py-10 text-center text-slate-500">No payments recorded yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="card overflow-hidden">
+            <div className="border-b border-slate-100 p-5 flex items-center justify-between">
+              <h2 className="text-xl font-heading font-extrabold text-slate-900">Student Ledger / Statement</h2>
+              <span className="text-sm font-semibold text-slate-600">
+                Balance: <span className={(ledger?.summary?.currentBalance || 0) > 0 ? 'text-amber-700 font-bold' : 'text-emerald-700 font-bold'}>
+                  {formatCurrency(ledger?.summary?.currentBalance)}
+                </span>
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-6 py-4">Date</th>
+                    <th className="px-6 py-4">Description</th>
+                    <th className="px-6 py-4 text-right">Debit (+)</th>
+                    <th className="px-6 py-4 text-right">Credit (-)</th>
+                    <th className="px-6 py-4 text-right">Running Balance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ledger?.ledger && ledger.ledger.length > 0 ? ledger.ledger.map((row, index) => (
+                    <tr key={index} className="hover:bg-slate-50/60">
+                      <td className="px-6 py-4 text-xs text-slate-500">{formatDate(row.date)}</td>
+                      <td className="px-6 py-4 font-medium text-slate-700">
+                        {row.description}
+                        {row.status === 'reversed' && (
+                          <Badge variant="danger" className="ml-2 text-[10px] py-0.5 px-1.5">REVERSED</Badge>
+                        )}
+                        {row.status === 'reversal' && (
+                          <Badge variant="danger" className="ml-2 text-[10px] py-0.5 px-1.5">REVERSAL CHARGE</Badge>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-right text-red-600">
+                        {row.type === 'debit' ? formatCurrency(row.amount) : '-'}
+                      </td>
+                      <td className="px-6 py-4 text-right text-emerald-600">
+                        {row.type === 'credit' && row.status !== 'reversed' ? formatCurrency(row.amount) : '-'}
+                      </td>
+                      <td className="px-6 py-4 text-right font-semibold text-slate-900">
+                        {formatCurrency(row.runningBalance)}
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr><td colSpan="5" className="px-6 py-10 text-center text-slate-500">No ledger transactions found.</td></tr>
                   )}
                 </tbody>
               </table>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, CalendarCheck2, GraduationCap, Plus, Search, Upload, Users, Wallet } from 'lucide-react';
+import { BarChart3, CalendarCheck2, Download, GraduationCap, Plus, Search, Upload, Users, Wallet } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import PageLoader from '../../components/common/PageLoader';
@@ -23,6 +23,9 @@ export default function Students() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [importing, setImporting] = useState(false);
   const [bulkImportClass, setBulkImportClass] = useState('');
+  const [selectedStudents, setSelectedStudents] = useState([]);
+  const [bulkTransferClass, setBulkTransferClass] = useState('');
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -82,6 +85,78 @@ export default function Students() {
     setOutstandingRows(outstandingRes.data || []);
   };
 
+  const toggleSelectAll = () => {
+    if (selectedStudents.length === filteredStudents.length) {
+      setSelectedStudents([]);
+    } else {
+      setSelectedStudents(filteredStudents.map((s) => s._id));
+    }
+  };
+
+  const toggleSelectOne = (id) => {
+    if (selectedStudents.includes(id)) {
+      setSelectedStudents(selectedStudents.filter((sid) => sid !== id));
+    } else {
+      setSelectedStudents([...selectedStudents, id]);
+    }
+  };
+
+  const handleBulkTransfer = async () => {
+    if (!bulkTransferClass) {
+      toast({ variant: 'destructive', title: 'Select class', description: 'Please select a destination class.' });
+      return;
+    }
+    try {
+      setBulkSubmitting(true);
+      await studentService.bulkTransfer({
+        studentIds: selectedStudents,
+        classId: bulkTransferClass,
+      });
+      toast({ variant: 'success', title: 'Bulk transfer complete', description: 'Students transferred successfully.' });
+      setSelectedStudents([]);
+      await reloadStudents();
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Action failed', description: err.response?.data?.error || 'Failed to transfer students.' });
+    } finally {
+      setBulkSubmitting(false);
+    }
+  };
+
+  const handleBulkGraduate = async () => {
+    try {
+      setBulkSubmitting(true);
+      await studentService.bulkTransfer({
+        studentIds: selectedStudents,
+        status: 'graduated',
+      });
+      toast({ variant: 'success', title: 'Bulk graduation complete', description: 'Students marked as graduated.' });
+      setSelectedStudents([]);
+      await reloadStudents();
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Action failed', description: err.response?.data?.error || 'Failed to graduate students.' });
+    } finally {
+      setBulkSubmitting(false);
+    }
+  };
+
+  const handleExportRoster = async () => {
+    try {
+      const blob = await studentService.exportStudents({
+        classId: classFilter !== 'all' ? classFilter : undefined,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        search: search || undefined,
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `student_roster_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Export failed', description: 'Could not export the student roster.' });
+    }
+  };
+
   const handleBulkImport = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -139,6 +214,13 @@ export default function Students() {
               <option key={item._id} value={item._id}>{item.name}</option>
             ))}
           </Select>
+          <Button
+            variant="outline"
+            icon={Download}
+            onClick={handleExportRoster}
+          >
+            Export Roster CSV
+          </Button>
           <Button
             variant="outline"
             icon={Upload}
@@ -245,10 +327,57 @@ export default function Students() {
             <p className="text-sm text-slate-500">{filteredStudents.length} record(s)</p>
           </div>
 
+          {selectedStudents.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-4 bg-blue-50/70 px-6 py-3 border-b border-blue-100">
+              <span className="text-sm font-semibold text-blue-800">
+                {selectedStudents.length} student(s) selected
+              </span>
+              <div className="h-4 w-px bg-blue-200" />
+              <div className="flex items-center gap-2">
+                <Select
+                  value={bulkTransferClass}
+                  onChange={(e) => setBulkTransferClass(e.target.value)}
+                  className="mb-0 w-48 bg-white"
+                  label=""
+                >
+                  <option value="">Transfer to Class...</option>
+                  {sortedClasses.map((item) => (
+                    <option key={item._id} value={item._id}>{item.name}</option>
+                  ))}
+                </Select>
+                <Button
+                  variant="primary"
+                  onClick={handleBulkTransfer}
+                  loading={bulkSubmitting}
+                  className="py-1.5 px-3 text-xs"
+                >
+                  Transfer Class
+                </Button>
+              </div>
+              <div className="h-4 w-px bg-blue-200" />
+              <Button
+                variant="outline"
+                onClick={handleBulkGraduate}
+                loading={bulkSubmitting}
+                className="py-1.5 px-3 text-xs bg-white text-slate-700 hover:bg-slate-50 border-slate-200"
+              >
+                Graduate Selected
+              </Button>
+            </div>
+          ) : null}
+
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
+                  <th className="px-6 py-4 w-12">
+                    <input
+                      type="checkbox"
+                      checked={filteredStudents.length > 0 && selectedStudents.length === filteredStudents.length}
+                      onChange={toggleSelectAll}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </th>
                   <th className="px-6 py-4">Student</th>
                   <th className="px-6 py-4">Student ID</th>
                   <th className="px-6 py-4">Class</th>
@@ -260,6 +389,14 @@ export default function Students() {
               <tbody className="divide-y divide-slate-100">
                 {filteredStudents.length > 0 ? filteredStudents.map((student) => (
                   <tr key={student._id} className="hover:bg-slate-50/60">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedStudents.includes(student._id)}
+                        onChange={() => toggleSelectOne(student._id)}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      />
+                    </td>
                     <td className="px-6 py-4">
                       <p className="font-semibold text-slate-900">{student.firstName} {student.lastName}</p>
                       <p className="text-xs text-slate-500">{student.gender || 'Not set'}</p>
@@ -293,7 +430,7 @@ export default function Students() {
                   </tr>
                 )) : (
                   <tr>
-                    <td colSpan="6" className="px-6 py-12 text-center text-slate-500">
+                    <td colSpan="7" className="px-6 py-12 text-center text-slate-500">
                       No students matched the selected filters.
                     </td>
                   </tr>

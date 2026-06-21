@@ -19,6 +19,7 @@ const resultRoutes = require('./routes/results');
 const portalRoutes = require('./routes/portal');
 const settingsRoutes = require('./routes/settings');
 const announcementRoutes = require('./routes/announcements');
+const notificationRoutes = require('./routes/notifications');
 
 const app = express();
 
@@ -85,6 +86,7 @@ app.use('/api/results', resultRoutes);
 app.use('/api/portal', portalRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/announcements', announcementRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, error: `Route ${req.originalUrl} not found` });

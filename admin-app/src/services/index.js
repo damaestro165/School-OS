@@ -60,6 +60,14 @@ export const studentService = {
     const res = await api.post(`/students/${id}/portal-access/reset`);
     return res.data;
   },
+  exportStudents: async (params) => {
+    const res = await api.get('/students/export', { params, responseType: 'blob' });
+    return res.data;
+  },
+  bulkTransfer: async (data) => {
+    const res = await api.post('/students/bulk-transfer', data);
+    return res.data;
+  },
 };
 
 export const teacherService = {
@@ -86,6 +94,8 @@ export const feeService = {
   recordPayment: async (data) => { const res = await api.post('/payments', data); return res.data; },
   getStudentPayments: async (studentId) => { const res = await api.get(`/payments/student/${studentId}`); return res.data; },
   getOutstanding: async (params) => { const res = await api.get('/payments/outstanding', { params }); return res.data; },
+  reversePayment: async (id, reason) => { const res = await api.post(`/payments/${id}/reverse`, { reason }); return res.data; },
+  getStudentLedger: async (studentId) => { const res = await api.get(`/payments/student/${studentId}/ledger`); return res.data; },
 };
 
 export const attendanceService = {
@@ -133,9 +143,16 @@ export const settingsService = {
   createDepartment: async (data) => { const res = await api.post('/settings/departments', data); return res.data; },
   deleteDepartment: async (id) => { const res = await api.delete(`/settings/departments/${id}`); return res.data; },
   assignClassTeacher: async (classId, teacherId) => { const res = await api.put(`/settings/classes/${classId}/class-teacher`, { teacherId }); return res.data; },
+  getAuditLogs: async (params) => { const res = await api.get('/settings/audit-logs', { params }); return res.data; },
 };
 
 export const portalService = {
   getStudentDashboard: async () => { const res = await api.get('/portal/student/dashboard'); return res.data; },
   getTeacherDashboard: async () => { const res = await api.get('/portal/teacher/dashboard'); return res.data; },
+};
+
+export const notificationService = {
+  getAll: async () => { const res = await api.get('/notifications'); return res.data; },
+  markAllRead: async () => { const res = await api.put('/notifications/mark-all-read'); return res.data; },
+  markRead: async (id) => { const res = await api.put(`/notifications/${id}/read`); return res.data; },
 };

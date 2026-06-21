@@ -8,6 +8,7 @@ const {
   toTermEnum,
   toTermLabel,
 } = require('../utils/prismaAdapters');
+const { createAuditLog } = require('../utils/auditLog');
 
 const feeInclude = {
   class: {
@@ -30,6 +31,7 @@ const paymentInclude = {
     include: { terms: true },
   },
   recordedBy: true,
+  reversedBy: true,
 };
 
 exports.getFees = async (req, res, next) => {
@@ -185,6 +187,7 @@ exports.getOutstandingFees = async (req, res, next) => {
             studentId: student.id,
             sessionId: fee.sessionId,
             term: fee.term,
+            status: 'success',
           },
           select: { amount: true },
         });
@@ -243,3 +246,171 @@ exports.getPayments = async (req, res, next) => {
     });
   } catch (err) { next(err); }
 };
+
+exports.reversePayment = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { id } = req.params;
+    const { reason } = req.body;
+
+    if (!reason || !reason.trim()) {
+      return res.status(400).json({ success: false, error: 'Reversal reason is required' });
+    }
+
+    const payment = await prisma.payment.findFirst({
+      where: { id, schoolId, status: 'success' },
+      include: { student: true },
+    });
+
+    if (!payment) {
+      return res.status(404).json({ success: false, error: 'Active payment record not found' });
+    }
+
+    const updatedPayment = await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: 'reversed',
+        reversedAt: new Date(),
+        reversedById: req.user.id,
+        reversalReason: reason.trim(),
+      },
+      include: paymentInclude,
+    });
+
+    await createAuditLog(req, 'REVERSE_PAYMENT', {
+      paymentId: payment.id,
+      receiptNumber: payment.receiptNumber,
+      studentId: payment.studentId,
+      studentName: `${payment.student?.firstName} ${payment.student?.lastName}`,
+      amount: Number(payment.amount),
+      reason: reason.trim(),
+    });
+
+    res.status(200).json({
+      success: true,
+      data: serializePayment(updatedPayment),
+      message: 'Payment reversed successfully',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.getStudentLedger = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { studentId } = req.params;
+
+    const student = await prisma.student.findFirst({
+      where: { id: studentId, schoolId },
+      include: { class: true },
+    });
+
+    if (!student) {
+      return res.status(404).json({ success: false, error: 'Student not found' });
+    }
+
+    // Get all fees for this class (and active sessions)
+    const fees = await prisma.fee.findMany({
+      where: {
+        schoolId,
+        classId: student.classId,
+        isActive: true,
+      },
+      include: {
+        session: true,
+      },
+      orderBy: [{ session: { startDate: 'asc' } }, { term: 'asc' }],
+    });
+
+    // Get all payments (both success and reversed) for this student
+    const payments = await prisma.payment.findMany({
+      where: {
+        schoolId,
+        studentId: student.id,
+      },
+      include: {
+        session: true,
+        recordedBy: true,
+        reversedBy: true,
+      },
+      orderBy: { paymentDate: 'asc' },
+    });
+
+    const ledger = [];
+
+    // Add debits for fees
+    fees.forEach(fee => {
+      ledger.push({
+        type: 'debit',
+        date: fee.createdAt,
+        description: `${fee.description} - ${fee.session?.name} (${toTermLabel(fee.term)})`,
+        amount: Number(fee.amount),
+        reference: fee.id,
+      });
+    });
+
+    // Add credits for payments (and debits if reversed)
+    payments.forEach(payment => {
+      const termLabel = toTermLabel(payment.term);
+      ledger.push({
+        type: 'credit',
+        date: payment.paymentDate,
+        description: `Payment Received (Receipt: ${payment.receiptNumber || 'N/A'}) - ${payment.session?.name} (${termLabel})`,
+        amount: Number(payment.amount),
+        reference: payment.id,
+        status: payment.status,
+      });
+
+      if (payment.status === 'reversed') {
+        ledger.push({
+          type: 'debit',
+          date: payment.reversedAt || payment.paymentDate,
+          description: `Payment Reversed (Receipt: ${payment.receiptNumber || 'N/A'}) - Reason: ${payment.reversalReason || 'N/A'}`,
+          amount: Number(payment.amount),
+          reference: payment.id,
+          status: 'reversal',
+        });
+      }
+    });
+
+    // Sort ledger chronologically
+    ledger.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+    // Compute running balance
+    let balance = 0;
+    const ledgerWithBalance = ledger.map(entry => {
+      if (entry.type === 'debit') {
+        balance += entry.amount;
+      } else if (entry.type === 'credit' && entry.status !== 'reversed') {
+        balance -= entry.amount;
+      }
+      return {
+        ...entry,
+        runningBalance: balance,
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        student: {
+          id: student.id,
+          firstName: student.firstName,
+          lastName: student.lastName,
+          studentId: student.studentId,
+          class: student.class?.name || '',
+        },
+        ledger: ledgerWithBalance,
+        summary: {
+          totalBilled: fees.reduce((sum, f) => sum + Number(f.amount), 0),
+          totalPaid: payments.filter(p => p.status === 'success').reduce((sum, p) => sum + Number(p.amount), 0),
+          currentBalance: balance,
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+

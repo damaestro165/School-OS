@@ -109,6 +109,8 @@ model School {
   students               Student[]
   subjects               Subject[]
   users                  User[]
+  auditLogs              AuditLog[]
+  notifications          Notification[]
 
   @@index([currentSessionId])
 }
@@ -187,7 +189,10 @@ model User {
   attendanceMarked       Attendance[]
   documents              UserDocument[]
   employmentHistory      EmploymentHistoryEntry[]
-  paymentsRecorded       Payment[]
+  paymentsRecorded       Payment[]                @relation("PaymentRecordedBy")
+  paymentsReversed       Payment[]                @relation("PaymentReversedBy")
+  auditLogs              AuditLog[]               @relation("UserAuditLogs")
+  notifications          Notification[]           @relation("UserNotifications")
   resultScoresEntered    ResultScore[]
   resultsApproved        Result[]                 @relation("ResultApprovedBy")
   school                 School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
@@ -352,10 +357,15 @@ model Payment {
   notes         String        @default("")
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
-  recordedBy    User          @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  recordedBy    User          @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
   school        School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   session       Session       @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   student       Student       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  status          String        @default("success")
+  reversedAt      DateTime?
+  reversedById    String?
+  reversalReason  String?
+  reversedBy      User?         @relation("PaymentReversedBy", fields: [reversedById], references: [id], onDelete: SetNull)
 
   @@unique([schoolId, receiptNumber])
   @@index([schoolId, studentId, paymentDate])
@@ -463,3 +473,32 @@ model Announcement {
 
   @@index([schoolId, publishedAt(sort: Desc)])
 }
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  schoolId  String
+  userId    String
+  action    String
+  details   String
+  ipAddress String?
+  createdAt DateTime @default(now())
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user      User     @relation("UserAuditLogs", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, createdAt(sort: Desc)])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  schoolId  String
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user      User     @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, userId, isRead, createdAt(sort: Desc)])
+}
+

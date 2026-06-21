@@ -4,6 +4,7 @@ const { generateStudentId } = require('../utils/generateIds');
 const { parseStudentExcel, generateStudentTemplate } = require('../utils/excelParser');
 const { ensureClassIds } = require('../utils/tenantValidation');
 const { hashPassword, serializeStudent } = require('../utils/prismaAdapters');
+const { createAuditLog } = require('../utils/auditLog');
 
 const studentInclude = {
   class: {
@@ -179,6 +180,12 @@ exports.createStudent = async (req, res, next) => {
       return { student: hydratedStudent, temporaryPassword: generatedPassword };
     });
 
+    await createAuditLog(req, 'CREATE_STUDENT', {
+      studentId: student.id,
+      studentNo: student.studentId,
+      name: `${student.firstName} ${student.lastName}`,
+    });
+
     res.status(201).json({
       success: true,
       data: {
@@ -224,6 +231,13 @@ exports.updateStudent = async (req, res, next) => {
     const student = await prisma.student.findFirst({
       where: { id: req.params.id, schoolId },
       include: studentInclude,
+    });
+
+    await createAuditLog(req, 'UPDATE_STUDENT', {
+      studentId: student.id,
+      studentNo: student.studentId,
+      name: `${student.firstName} ${student.lastName}`,
+      changes: req.body,
     });
 
     res.status(200).json({
@@ -376,7 +390,7 @@ exports.deleteStudent = async (req, res, next) => {
     const schoolId = req.user.schoolId;
     const student = await prisma.student.findFirst({
       where: { id: req.params.id, schoolId },
-      select: { id: true, userAccountId: true },
+      select: { id: true, userAccountId: true, firstName: true, lastName: true, studentId: true },
     });
 
     if (!student) return res.status(404).json({ success: false, error: 'Student not found' });
@@ -394,6 +408,12 @@ exports.deleteStudent = async (req, res, next) => {
         where: { id: schoolId },
         data: { totalStudents: { decrement: 1 } },
       });
+    });
+
+    await createAuditLog(req, 'DELETE_STUDENT', {
+      studentId: student.id,
+      studentNo: student.studentId,
+      name: `${student.firstName} ${student.lastName}`,
     });
 
     res.status(200).json({ success: true, message: 'Student deleted successfully' });
@@ -471,3 +491,105 @@ exports.downloadBulkImportTemplate = async (req, res, next) => {
     next(err);
   }
 };
+
+exports.bulkTransfer = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { studentIds, classId, status } = req.body;
+
+    if (!studentIds || !Array.isArray(studentIds) || studentIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'No student IDs provided' });
+    }
+
+    if (!classId && !status) {
+      return res.status(400).json({ success: false, error: 'Please provide a classId or status to update' });
+    }
+
+    const data = {
+      ...(classId ? { classId } : {}),
+      ...(status ? { status, isActive: status === 'active' } : {}),
+    };
+
+    if (classId) {
+      await ensureClassIds(classId, schoolId);
+    }
+
+    const result = await prisma.student.updateMany({
+      where: {
+        id: { in: studentIds },
+        schoolId,
+      },
+      data,
+    });
+
+    await createAuditLog(req, classId ? 'BULK_CLASS_TRANSFER' : 'BULK_GRADUATION_STATUS', {
+      count: result.count,
+      studentIds,
+      destinationClass: classId || null,
+      status: status || null,
+    });
+
+    res.status(200).json({
+      success: true,
+      count: result.count,
+      message: `${result.count} students updated successfully`,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.exportStudents = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { classId, status, search } = req.query;
+
+    const where = {
+      schoolId,
+      ...(classId ? { classId } : {}),
+      ...(status ? { status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { firstName: { contains: search, mode: 'insensitive' } },
+              { lastName: { contains: search, mode: 'insensitive' } },
+              { studentId: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const students = await prisma.student.findMany({
+      where,
+      include: { class: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    });
+
+    const headers = ['Student ID', 'First Name', 'Last Name', 'Middle Name', 'Gender', 'Class', 'Status', 'Parent Name', 'Parent Phone', 'Parent Email', 'Admission Date'];
+    const rows = students.map(student => [
+      student.studentId || '',
+      student.firstName,
+      student.lastName,
+      student.middleName || '',
+      student.gender,
+      student.class?.name || '',
+      student.status,
+      student.parentName || '',
+      student.parentPhone || '',
+      student.parentEmail || '',
+      student.admissionDate ? new Date(student.admissionDate).toISOString().slice(0, 10) : '',
+    ]);
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.map(val => `"${String(val).replace(/"/g, '""')}"`).join(',')),
+    ].join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename=student_roster_${new Date().toISOString().slice(0, 10)}.csv`);
+    res.status(200).send(csvContent);
+  } catch (err) {
+    next(err);
+  }
+};
+

@@ -309,6 +309,11 @@ const serializePayment = (payment) => {
       : null,
     session: payment.session ? serializeSession(payment.session) : null,
     recordedBy: payment.recordedBy ? serializeUserLite(payment.recordedBy) : null,
+    status: payment.status,
+    reversedAt: payment.reversedAt,
+    reversedById: payment.reversedById,
+    reversalReason: payment.reversalReason,
+    reversedBy: payment.reversedBy ? serializeUserLite(payment.reversedBy) : null,
     createdAt: payment.createdAt,
     updatedAt: payment.updatedAt,
   };

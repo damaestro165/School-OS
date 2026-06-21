@@ -14,6 +14,8 @@ const {
   downloadBulkImportTemplate,
   uploadStudentPhoto,
   resetStudentPortalAccess,
+  bulkTransfer,
+  exportStudents,
 } = require('../controllers/studentController');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -24,6 +26,8 @@ router.route('/')
 
 router.post('/bulk-import', protect, authorize('admin'), upload.single('file'), ...validate(studentValidators.bulkImport), bulkImport);
 router.get('/bulk-import/template', protect, authorize('admin'), downloadBulkImportTemplate);
+router.get('/export', protect, authorize('admin'), exportStudents);
+router.post('/bulk-transfer', protect, authorize('admin'), bulkTransfer);
 router.post('/:id/photo', protect, authorize('admin'), upload.single('photo'), ...validate(studentValidators.studentParam), uploadStudentPhoto);
 router.post('/:id/portal-access/reset', protect, authorize('admin'), ...validate(studentValidators.studentParam), resetStudentPortalAccess);
 

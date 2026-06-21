@@ -25,7 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
-import { announcementService, attendanceService, resultService, settingsService } from '../../services';
+import { announcementService, attendanceService, resultService, settingsService, notificationService } from '../../services';
 
 export default function Header() {
   const navigate = useNavigate();
@@ -165,13 +165,26 @@ export default function Header() {
           classesList.push(...(settingsRes.data?.classes || []));
         }
 
+        // Fetch DB persistent notifications
+        const dbNotificationsRes = await notificationService.getAll().catch(() => ({ data: [] }));
+        const dbItems = (dbNotificationsRes.data || []).map((item) => ({
+          id: item._id || item.id,
+          title: item.title,
+          note: item.message,
+          path: item.title.includes('Result') ? '/dashboard/results-review' : item.title.includes('Payment') ? '/dashboard/finances' : '/dashboard',
+          read: item.isRead,
+          db: true,
+        }));
+
+        announcementItems.push(...dbItems);
+
         const notificationState = getNotificationState();
         const cleared = new Set(notificationState.cleared || []);
         const read = new Set(notificationState.read || []);
         setNotifications(
           announcementItems
             .filter((item) => !cleared.has(item.id))
-            .map((item) => ({ ...item, read: read.has(item.id) }))
+            .map((item) => ({ ...item, read: item.read !== undefined ? item.read : read.has(item.id) }))
         );
         setClasses(classesList);
       } catch (_err) {
@@ -185,16 +198,25 @@ export default function Header() {
 
   const unreadCount = notifications.filter((item) => !item.read).length;
 
-  const markNotificationRead = (id) => {
+  const markNotificationRead = async (id) => {
     const state = getNotificationState();
     saveNotificationState({ ...state, read: [...(state.read || []), id] });
     setNotifications((current) => current.map((item) => (item.id === id ? { ...item, read: true } : item)));
+
+    const found = notifications.find((item) => item.id === id);
+    if (found && found.db) {
+      await notificationService.markRead(id).catch((err) => console.error(err));
+    }
   };
 
-  const markAllNotificationsRead = () => {
+  const markAllNotificationsRead = async () => {
     const state = getNotificationState();
     saveNotificationState({ ...state, read: [...(state.read || []), ...notifications.map((item) => item.id)] });
     setNotifications((current) => current.map((item) => ({ ...item, read: true })));
+
+    if (notifications.some((item) => item.db && !item.read)) {
+      await notificationService.markAllRead().catch((err) => console.error(err));
+    }
   };
 
   const clearNotification = (id) => {
