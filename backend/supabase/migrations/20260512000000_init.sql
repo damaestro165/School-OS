@@ -250,6 +250,7 @@ CREATE TABLE "Fee" (
     "classId" TEXT NOT NULL,
     "amount" DECIMAL(12,2) NOT NULL,
     "description" TEXT NOT NULL DEFAULT 'School Fees',
+    "items" JSONB NOT NULL DEFAULT '[]',
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

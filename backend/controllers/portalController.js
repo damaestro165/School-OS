@@ -571,13 +571,19 @@ exports.getStudentDashboardStats = async (req, res, next) => {
           paidAmount,
           outstandingAmount: outstandingFees,
           status: outstandingFees > 0 ? 'payment_due' : 'settled',
-          items: feeRows.map((fee) => ({
-            id: fee.id,
-            description: fee.description || 'School Fees',
-            amount: formatCurrency(fee.amount),
-            term: toTermLabel(fee.term),
-            sessionName: fee.session?.name || null,
-          })),
+          items: feeRows.flatMap((fee) => {
+            const items = Array.isArray(fee.items) && fee.items.length
+              ? fee.items
+              : [{ name: fee.description || 'School Fees', amount: fee.amount }];
+
+            return items.map((item, index) => ({
+              id: `${fee.id}-${index}`,
+              description: item.name || fee.description || 'School Fees',
+              amount: formatCurrency(item.amount),
+              term: toTermLabel(fee.term),
+              sessionName: fee.session?.name || null,
+            }));
+          }),
           recentPayments: paymentRows.slice(0, 4).map((payment) => ({
             id: payment.id,
             amount: formatCurrency(payment.amount),

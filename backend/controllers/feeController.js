@@ -34,6 +34,31 @@ const paymentInclude = {
   reversedBy: true,
 };
 
+const normalizeFeeItems = (items, fallbackDescription = 'School Fees', fallbackAmount = 0) => {
+  const normalizedItems = Array.isArray(items)
+    ? items
+        .map((item) => ({
+          name: String(item?.name || '').trim(),
+          amount: Number(item?.amount || 0),
+        }))
+        .filter((item) => item.name && item.amount > 0)
+    : [];
+
+  if (normalizedItems.length) {
+    return {
+      items: normalizedItems,
+      amount: normalizedItems.reduce((sum, item) => sum + item.amount, 0),
+      description: normalizedItems.map((item) => item.name).join(', '),
+    };
+  }
+
+  return {
+    items: [],
+    amount: Number(fallbackAmount || 0),
+    description: fallbackDescription || 'School Fees',
+  };
+};
+
 exports.getFees = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
@@ -56,6 +81,7 @@ exports.createFee = async (req, res, next) => {
     const schoolId = req.user.schoolId;
     await ensureSessionIds(req.body.session, schoolId);
     await ensureClassIds(req.body.class, schoolId);
+    const feeBreakdown = normalizeFeeItems(req.body.items, req.body.description, req.body.amount);
 
     const fee = await prisma.fee.create({
       data: {
@@ -63,8 +89,9 @@ exports.createFee = async (req, res, next) => {
         sessionId: req.body.session,
         classId: req.body.class,
         term: toTermEnum(req.body.term),
-        amount: Number(req.body.amount || 0),
-        description: req.body.description || 'School Fees',
+        amount: feeBreakdown.amount,
+        description: feeBreakdown.description,
+        items: feeBreakdown.items,
       },
       include: feeInclude,
     });
@@ -89,8 +116,12 @@ exports.updateFee = async (req, res, next) => {
         ...(req.body.session !== undefined ? { sessionId: req.body.session } : {}),
         ...(req.body.class !== undefined ? { classId: req.body.class } : {}),
         ...(req.body.term !== undefined ? { term: toTermEnum(req.body.term) } : {}),
-        ...(req.body.amount !== undefined ? { amount: Number(req.body.amount || 0) } : {}),
-        ...(req.body.description !== undefined ? { description: req.body.description || 'School Fees' } : {}),
+        ...(req.body.items !== undefined
+          ? normalizeFeeItems(req.body.items, req.body.description, req.body.amount)
+          : {
+              ...(req.body.amount !== undefined ? { amount: Number(req.body.amount || 0) } : {}),
+              ...(req.body.description !== undefined ? { description: req.body.description || 'School Fees' } : {}),
+            }),
         ...(req.body.isActive !== undefined ? { isActive: Boolean(req.body.isActive) } : {}),
       },
     });
@@ -413,4 +444,3 @@ exports.getStudentLedger = async (req, res, next) => {
     next(err);
   }
 };
-

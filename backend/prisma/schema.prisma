@@ -332,6 +332,7 @@ model Fee {
   classId     String
   amount      Decimal      @db.Decimal(12, 2)
   description String       @default("School Fees")
+  items       Json         @default("[]")
   isActive    Boolean      @default(true)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -501,4 +502,3 @@ model Notification {
 
   @@index([schoolId, userId, isRead, createdAt(sort: Desc)])
 }
-

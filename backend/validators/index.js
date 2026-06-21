@@ -185,8 +185,17 @@ const feeValidators = {
     body('session').trim().notEmpty().withMessage('Session is required'),
     body('class').trim().notEmpty().withMessage('Class is required'),
     body('term').isIn(allowedTerms).withMessage('Term is invalid'),
-    body('amount').isFloat({ gt: 0 }).withMessage('Amount must be greater than zero'),
+    body('amount').optional().isFloat({ gt: 0 }).withMessage('Amount must be greater than zero'),
     body('description').optional({ values: 'falsy' }).trim(),
+    body('items').optional().isArray().withMessage('Fee breakdown must be an array'),
+    body('items.*.name').optional().trim().notEmpty().withMessage('Each fee item must have a name'),
+    body('items.*.amount').optional().isFloat({ gt: 0 }).withMessage('Each fee item amount must be greater than zero'),
+    body().custom((value) => {
+      if (!value?.amount && (!Array.isArray(value?.items) || !value.items.length)) {
+        throw new Error('Amount or fee breakdown is required');
+      }
+      return true;
+    }),
   ],
   updateFee: [
     idParam('id', 'Fee ID'),
@@ -195,6 +204,9 @@ const feeValidators = {
     body('term').optional({ values: 'falsy' }).isIn(allowedTerms).withMessage('Term is invalid'),
     body('amount').optional().isFloat({ gt: 0 }).withMessage('Amount must be greater than zero'),
     body('description').optional({ values: 'falsy' }).trim(),
+    body('items').optional().isArray().withMessage('Fee breakdown must be an array'),
+    body('items.*.name').optional().trim().notEmpty().withMessage('Each fee item must have a name'),
+    body('items.*.amount').optional().isFloat({ gt: 0 }).withMessage('Each fee item amount must be greater than zero'),
     body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
   ],
   recordPayment: [

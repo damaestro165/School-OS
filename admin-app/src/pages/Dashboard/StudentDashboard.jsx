@@ -582,6 +582,42 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-slate-100 p-6">
+              <h2 className="text-lg font-bold text-slate-900">Fee Assessment</h2>
+              <p className="text-xs text-slate-500">Breakdown of charges for the current session and term.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                  <tr>
+                    <th className="px-6 py-4">Item</th>
+                    <th className="px-6 py-4">Session / Term</th>
+                    <th className="px-6 py-4">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {fees?.items?.length ? (
+                    fees.items.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-6 py-4 font-bold text-slate-800">{item.description}</td>
+                        <td className="px-6 py-4 text-slate-600">{item.sessionName || 'Session'} - {item.term}</td>
+                        <td className="px-6 py-4 font-extrabold text-slate-900">{formatCurrency(item.amount)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="3" className="px-6 py-12 text-center text-slate-400">
+                        <p className="text-sm font-semibold">No fee assessment found</p>
+                        <p className="text-xs text-slate-400">Fee items appear here after the school configures them.</p>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           {/* Payments Ledger */}
           <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
             <div className="border-b border-slate-100 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

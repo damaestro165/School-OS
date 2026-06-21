@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CreditCard, Download, Landmark, Pencil, ReceiptText, Wallet } from 'lucide-react';
+import { CreditCard, Download, Landmark, Pencil, Plus, ReceiptText, Trash2, Wallet } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import Input from '../../components/common/Input';
 import { Select, Textarea } from '../../components/common/Input';
@@ -23,6 +23,8 @@ function downloadBlob(content, filename, type = 'text/html') {
   window.URL.revokeObjectURL(url);
 }
 
+const createEmptyFeeItem = () => ({ name: '', amount: '' });
+
 export default function Finances() {
   const role = useAuthStore((state) => state.user?.role);
   const isAdmin = role === 'admin';
@@ -34,7 +36,7 @@ export default function Finances() {
   const [payments, setPayments] = useState([]);
   const [outstanding, setOutstanding] = useState([]);
   const [filters, setFilters] = useState({ session: '', term: '' });
-  const [feeForm, setFeeForm] = useState({ session: '', term: 'First Term', class: '', amount: '', description: 'School Fees' });
+  const [feeForm, setFeeForm] = useState({ session: '', term: 'First Term', class: '', amount: '', description: 'School Fees', items: [createEmptyFeeItem()] });
   const [paymentForm, setPaymentForm] = useState({ student: '', session: '', term: 'First Term', amount: '', paymentMethod: 'Cash', notes: '' });
   const [studentSearch, setStudentSearch] = useState('');
   const [savingFee, setSavingFee] = useState(false);
@@ -146,14 +148,53 @@ export default function Finances() {
     return currentSession ? [currentSession] : [];
   }, [settingsData]);
   const activeTermOptions = useMemo(() => [settingsData.school?.currentTerm || 'First Term'], [settingsData.school?.currentTerm]);
+  const feeItemTotal = useMemo(
+    () => feeForm.items.reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    [feeForm.items]
+  );
+
+  const updateFeeItem = (index, field, value) => {
+    setFeeForm((current) => ({
+      ...current,
+      items: current.items.map((item, itemIndex) => (
+        itemIndex === index ? { ...item, [field]: value } : item
+      )),
+    }));
+  };
+
+  const addFeeItem = () => {
+    setFeeForm((current) => ({ ...current, items: [...current.items, createEmptyFeeItem()] }));
+  };
+
+  const removeFeeItem = (index) => {
+    setFeeForm((current) => ({
+      ...current,
+      items: current.items.length > 1 ? current.items.filter((_, itemIndex) => itemIndex !== index) : [createEmptyFeeItem()],
+    }));
+  };
 
   const handleCreateFee = async (event) => {
     event.preventDefault();
     try {
       setSavingFee(true);
+      const items = feeForm.items
+        .map((item) => ({ name: item.name.trim(), amount: Number(item.amount || 0) }))
+        .filter((item) => item.name && item.amount > 0);
+
+      if (!items.length) {
+        toast({
+          variant: 'destructive',
+          title: 'Add fee items',
+          description: 'Enter at least one fee item with a name and amount.',
+        });
+        return;
+      }
+
       const payload = {
         ...feeForm,
-        amount: Number(feeForm.amount),
+        items,
+        amount: items.reduce((sum, item) => sum + item.amount, 0),
+        description: items.map((item) => item.name).join(', '),
       };
 
       if (editingFeeId) {
@@ -166,7 +207,7 @@ export default function Finances() {
         title: editingFeeId ? 'Fee updated' : 'Fee structure created',
         description: editingFeeId ? 'The fee structure has been updated successfully.' : 'The selected class fee has been added successfully.',
       });
-      setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees' }));
+      setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees', items: [createEmptyFeeItem()] }));
       setEditingFeeId('');
       await refreshWithFilters();
     } catch (err) {
@@ -181,6 +222,10 @@ export default function Finances() {
   };
 
   const startEditFee = (fee) => {
+    const items = fee.items?.length
+      ? fee.items.map((item) => ({ name: item.name || '', amount: String(item.amount || '') }))
+      : [{ name: fee.description || 'School Fees', amount: String(fee.amount || '') }];
+
     setEditingFeeId(fee._id);
     setFeeForm({
       session: fee.session?._id || '',
@@ -188,6 +233,7 @@ export default function Finances() {
       class: fee.class?._id || '',
       amount: String(fee.amount || ''),
       description: fee.description || 'School Fees',
+      items,
     });
   };
 
@@ -413,12 +459,56 @@ export default function Finances() {
                     <option key={item._id} value={item._id}>{item.name}</option>
                   ))}
                 </Select>
-                <Input label="Amount" type="number" value={feeForm.amount} onChange={(event) => setFeeForm((current) => ({ ...current, amount: event.target.value }))} />
-                <Input label="Description" className="xl:col-span-4" value={feeForm.description} onChange={(event) => setFeeForm((current) => ({ ...current, description: event.target.value }))} />
+                <div className="md:col-span-2 xl:col-span-4">
+                  <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800">Fee Breakdown</p>
+                      <p className="text-xs text-slate-500">Add tuition, uniforms, books, exam fees, or any other class charges.</p>
+                    </div>
+                    <Button type="button" variant="outline" onClick={addFeeItem}>
+                      <Plus size={16} /> Add Item
+                    </Button>
+                  </div>
+                  <div className="space-y-3">
+                    {feeForm.items.map((item, index) => (
+                      <div key={index} className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-3 md:grid-cols-[1fr_180px_44px]">
+                        <Input
+                          label={index === 0 ? 'Item' : ''}
+                          value={item.name}
+                          onChange={(event) => updateFeeItem(index, 'name', event.target.value)}
+                          placeholder="School Uniform"
+                        />
+                        <Input
+                          label={index === 0 ? 'Amount' : ''}
+                          type="number"
+                          min="0"
+                          value={item.amount}
+                          onChange={(event) => updateFeeItem(index, 'amount', event.target.value)}
+                          placeholder="0"
+                        />
+                        <div className={index === 0 ? 'pt-8' : ''}>
+                          <button
+                            type="button"
+                            onClick={() => removeFeeItem(index)}
+                            className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                            aria-label="Remove fee item"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-3 flex justify-end">
+                    <div className="rounded-lg bg-blue-50 px-4 py-2 text-sm font-bold text-blue-700">
+                      Total: {formatCurrency(feeItemTotal)}
+                    </div>
+                  </div>
+                </div>
               </div>
               <div className="mt-2 flex justify-end">
                 <div className="flex gap-3">
-                  {editingFeeId ? <Button type="button" variant="outline" onClick={() => { setEditingFeeId(''); setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees' })); }}>Cancel Edit</Button> : null}
+                  {editingFeeId ? <Button type="button" variant="outline" onClick={() => { setEditingFeeId(''); setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees', items: [createEmptyFeeItem()] })); }}>Cancel Edit</Button> : null}
                   <Button type="submit" loading={savingFee}>{editingFeeId ? 'Update Fee' : 'Save Fee'}</Button>
                 </div>
               </div>
@@ -513,6 +603,7 @@ export default function Finances() {
                   <th className="px-6 py-4">Class</th>
                   <th className="px-6 py-4">Session</th>
                   <th className="px-6 py-4">Term</th>
+                  <th className="px-6 py-4">Breakdown</th>
                   <th className="px-6 py-4">Amount</th>
                   <th className="px-6 py-4">Action</th>
                 </tr>
@@ -523,6 +614,16 @@ export default function Finances() {
                     <td className="px-6 py-4 font-semibold text-slate-900">{fee.class?.name || 'Class'}</td>
                     <td className="px-6 py-4 text-slate-600">{fee.session?.name || 'Session'}</td>
                     <td className="px-6 py-4"><Badge variant="primary">{fee.term}</Badge></td>
+                    <td className="px-6 py-4 text-slate-600">
+                      <div className="min-w-48 space-y-1">
+                        {(fee.items?.length ? fee.items : [{ name: fee.description || 'School Fees', amount: fee.amount }]).map((item, index) => (
+                          <div key={`${fee._id}-${index}`} className="flex items-center justify-between gap-4 text-xs">
+                            <span>{item.name}</span>
+                            <span className="font-semibold text-slate-800">{formatCurrency(item.amount)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </td>
                     <td className="px-6 py-4 font-semibold text-slate-900">{formatCurrency(fee.amount)}</td>
                     <td className="px-6 py-4">
                       <button onClick={() => startEditFee(fee)} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700">
@@ -531,7 +632,7 @@ export default function Finances() {
                     </td>
                   </tr>
                 )) : (
-                  <tr><td colSpan="5" className="px-6 py-10 text-center text-slate-500">No fee structures match the selected filters.</td></tr>
+                  <tr><td colSpan="6" className="px-6 py-10 text-center text-slate-500">No fee structures match the selected filters.</td></tr>
                 )}
               </tbody>
             </table>

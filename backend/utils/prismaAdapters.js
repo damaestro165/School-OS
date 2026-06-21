@@ -275,10 +275,18 @@ const serializeStudent = (student) => {
 
 const serializeFee = (fee) => {
   if (!fee) return null;
+  const items = Array.isArray(fee.items)
+    ? fee.items.map((item) => ({
+        name: item?.name || '',
+        amount: Number(item?.amount || 0),
+      })).filter((item) => item.name && item.amount > 0)
+    : [];
+
   return {
     _id: fee.id,
     amount: Number(fee.amount || 0),
     description: fee.description || 'School Fees',
+    items,
     term: toTermLabel(fee.term),
     isActive: fee.isActive,
     class: fee.class ? serializeClass(fee.class) : null,
