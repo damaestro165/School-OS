@@ -82,13 +82,28 @@ exports.createFee = async (req, res, next) => {
     await ensureSessionIds(req.body.session, schoolId);
     await ensureClassIds(req.body.class, schoolId);
     const feeBreakdown = normalizeFeeItems(req.body.items, req.body.description, req.body.amount);
+    const termEnum = toTermEnum(req.body.term);
 
-    const fee = await prisma.fee.create({
-      data: {
+    const fee = await prisma.fee.upsert({
+      where: {
+        schoolId_sessionId_term_classId: {
+          schoolId,
+          sessionId: req.body.session,
+          term: termEnum,
+          classId: req.body.class,
+        },
+      },
+      update: {
+        amount: feeBreakdown.amount,
+        description: feeBreakdown.description,
+        items: feeBreakdown.items,
+        isActive: true,
+      },
+      create: {
         schoolId,
         sessionId: req.body.session,
         classId: req.body.class,
-        term: toTermEnum(req.body.term),
+        term: termEnum,
         amount: feeBreakdown.amount,
         description: feeBreakdown.description,
         items: feeBreakdown.items,
@@ -96,7 +111,7 @@ exports.createFee = async (req, res, next) => {
       include: feeInclude,
     });
 
-    res.status(201).json({ success: true, data: serializeFee(fee), message: 'Fee created successfully' });
+    res.status(201).json({ success: true, data: serializeFee(fee), message: 'Fee saved successfully' });
   } catch (err) { next(err); }
 };
 

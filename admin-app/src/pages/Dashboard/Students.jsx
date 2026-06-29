@@ -32,16 +32,33 @@ export default function Students() {
     const loadPage = async () => {
       try {
         setLoading(true);
-        const [studentsRes, settingsRes, outstandingRes] = await Promise.all([
+        const [studentsResult, settingsResult, outstandingResult] = await Promise.allSettled([
           studentService.getAll({ limit: 200 }),
           settingsService.getSettings(),
           feeService.getOutstanding(),
         ]);
 
-        setStudentsData(studentsRes.data || []);
-        setClasses(settingsRes.data?.classes || []);
-        setOutstandingRows(outstandingRes.data || []);
-        setBulkImportClass(settingsRes.data?.classes?.[0]?._id || '');
+        if (studentsResult.status === 'fulfilled') {
+          setStudentsData(studentsResult.value.data || []);
+        } else {
+          throw studentsResult.reason;
+        }
+
+        if (settingsResult.status === 'fulfilled') {
+          setClasses(settingsResult.value.data?.classes || []);
+          setBulkImportClass(settingsResult.value.data?.classes?.[0]?._id || '');
+        }
+
+        if (outstandingResult.status === 'fulfilled') {
+          setOutstandingRows(outstandingResult.value.data || []);
+        } else {
+          setOutstandingRows([]);
+          toast({
+            variant: 'destructive',
+            title: 'Fee summary unavailable',
+            description: outstandingResult.reason?.response?.data?.error || 'Students loaded, but outstanding fee totals could not be loaded.',
+          });
+        }
       } catch (err) {
         toast({
           variant: 'destructive',

@@ -49,6 +49,29 @@ const startOfDay = (value) => {
   return date;
 };
 
+const startOfMonth = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setDate(1);
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+
+const buildRecentMonthBuckets = (monthCount = 6, today = new Date()) => {
+  const currentMonth = startOfMonth(today);
+  return Array.from({ length: monthCount }, (_, index) => {
+    const date = new Date(currentMonth);
+    date.setMonth(currentMonth.getMonth() - (monthCount - 1 - index));
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    return {
+      key,
+      date,
+      month: date.toLocaleString('en-US', { month: 'short' }),
+      label: date.toLocaleString('en-US', { month: 'short', year: 'numeric' }),
+    };
+  });
+};
+
 const findDateActiveSessionTerm = (sessions = [], today = new Date()) => {
   const currentDay = startOfDay(today);
   if (!currentDay) return null;
@@ -257,7 +280,10 @@ exports.getDashboardStats = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
 
-    const [school, totalStudents, totalTeachers, totalClasses, subjectsCount, classesWithoutTeachers, teachersWithSubjects, activeClasses, feeClassRows, pendingCount, pendingClassRows, latestStudents, latestPayments, attendanceCounts] = await Promise.all([
+    const monthBuckets = buildRecentMonthBuckets(6);
+    const firstTrendMonth = monthBuckets[0].date;
+
+    const [school, totalStudents, totalTeachers, totalClasses, subjectsCount, classesWithoutTeachers, teachersWithSubjects, activeClasses, feeClassRows, pendingCount, pendingClassRows, latestStudents, latestPayments, attendanceCounts, maleStudents, femaleStudents, trendPayments, enrollmentStudents] = await Promise.all([
       prisma.school.findUnique({
         where: { id: schoolId },
         select: { name: true, totalStudents: true, totalTeachers: true, currentTerm: true },
@@ -306,6 +332,20 @@ exports.getDashboardStats = async (req, res, next) => {
         by: ['status'],
         where: { attendance: { schoolId } },
         _count: { _all: true },
+      }),
+      prisma.student.count({ where: { schoolId, isActive: true, gender: 'MALE' } }),
+      prisma.student.count({ where: { schoolId, isActive: true, gender: 'FEMALE' } }),
+      prisma.payment.findMany({
+        where: {
+          schoolId,
+          status: 'success',
+          paymentDate: { gte: firstTrendMonth },
+        },
+        select: { amount: true, paymentDate: true },
+      }),
+      prisma.student.findMany({
+        where: { schoolId, isActive: true },
+        select: { id: true, admissionDate: true, createdAt: true },
       }),
     ]);
 
@@ -369,10 +409,36 @@ exports.getDashboardStats = async (req, res, next) => {
       { id: 'subjects-created', label: 'Subjects configured', count: subjectsCount, severity: subjectsCount > 0 ? 'success' : 'warning' },
     ];
 
+    const collectionTrendMap = trendPayments.reduce((acc, payment) => {
+      const date = new Date(payment.paymentDate);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      acc.set(key, (acc.get(key) || 0) + Number(payment.amount || 0));
+      return acc;
+    }, new Map());
+
+    const collectionTrend = monthBuckets.map((bucket) => ({
+      month: bucket.month,
+      label: bucket.label,
+      collected: collectionTrendMap.get(bucket.key) || 0,
+    }));
+
+    const enrollmentTrend = monthBuckets.map((bucket) => ({
+      month: bucket.month,
+      label: bucket.label,
+      count: enrollmentStudents.filter((student) => {
+        const effectiveDate = student.admissionDate || student.createdAt;
+        return effectiveDate && startOfMonth(effectiveDate) <= bucket.date;
+      }).length,
+    }));
+
     res.status(200).json({
       success: true,
       data: {
         totalEnrollment: totalStudents || school?.totalStudents || 0,
+        maleStudents,
+        femaleStudents,
+        collectionTrend,
+        enrollmentTrend,
         outstandingFees,
         averageAttendance,
         activeStaff: totalTeachers || school?.totalTeachers || 0,

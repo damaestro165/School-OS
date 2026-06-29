@@ -21,6 +21,15 @@ import useAuthStore from '../../store/authStore';
 
 function FinancialBarChart({ data }) {
   const [hoveredIndex, setHoveredIndex] = useState(null);
+  const hasData = Array.isArray(data) && data.some((item) => Number(item.collected || 0) > 0);
+
+  if (!hasData) {
+    return (
+      <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-sm font-medium text-slate-500">
+        No payment collections recorded yet.
+      </div>
+    );
+  }
   
   const maxVal = Math.max(...data.map(d => d.collected), 1000);
   const chartHeight = 160;
@@ -31,7 +40,8 @@ function FinancialBarChart({ data }) {
   const graphWidth = chartWidth - padding.left - padding.right;
   
   const barWidth = 35;
-  const barSpacing = (graphWidth - (barWidth * data.length)) / (data.length - 1);
+  const barSpacing = data.length > 1 ? (graphWidth - (barWidth * data.length)) / (data.length - 1) : 0;
+  const singleBarOffset = data.length === 1 ? (graphWidth - barWidth) / 2 : 0;
 
   return (
     <div className="relative">
@@ -75,7 +85,7 @@ function FinancialBarChart({ data }) {
         {/* Bars */}
         {data.map((item, index) => {
           const barHeight = (item.collected / maxVal) * graphHeight;
-          const x = padding.left + index * (barWidth + barSpacing);
+          const x = padding.left + singleBarOffset + index * (barWidth + barSpacing);
           const y = padding.top + graphHeight - barHeight;
           const isHovered = hoveredIndex === index;
           
@@ -123,7 +133,7 @@ function FinancialBarChart({ data }) {
         <div 
           className="absolute bg-slate-950 text-white text-xs rounded-lg px-2.5 py-1.5 shadow-md font-semibold z-10 -translate-x-1/2 -translate-y-full transition-all duration-150 pointer-events-none"
           style={{
-            left: `${((padding.left + hoveredIndex * (barWidth + barSpacing) + barWidth / 2) / chartWidth) * 100}%`,
+            left: `${((padding.left + singleBarOffset + hoveredIndex * (barWidth + barSpacing) + barWidth / 2) / chartWidth) * 100}%`,
             top: `${((padding.top + graphHeight - (data[hoveredIndex].collected / maxVal) * graphHeight - 10) / chartHeight) * 100}%`
           }}
         >
@@ -134,12 +144,13 @@ function FinancialBarChart({ data }) {
   );
 }
 
-function GenderDonutChart({ enrollment }) {
-  const femaleCount = Math.round(enrollment * 0.54);
-  const maleCount = enrollment - femaleCount;
+function GenderDonutChart({ enrollment, maleCount: propMaleCount, femaleCount: propFemaleCount }) {
+  const femaleCount = typeof propFemaleCount === 'number' ? propFemaleCount : 0;
+  const maleCount = typeof propMaleCount === 'number' ? propMaleCount : 0;
+  const chartTotal = Math.max(maleCount + femaleCount, Number(enrollment || 0));
   
-  const femalePercentage = enrollment > 0 ? Math.round((femaleCount / enrollment) * 100) : 54;
-  const malePercentage = enrollment > 0 ? 100 - femalePercentage : 46;
+  const femalePercentage = chartTotal > 0 ? Math.round((femaleCount / chartTotal) * 100) : 0;
+  const malePercentage = chartTotal > 0 ? Math.round((maleCount / chartTotal) * 100) : 0;
   
   const radius = 35;
   const strokeWidth = 10;
@@ -160,34 +171,38 @@ function GenderDonutChart({ enrollment }) {
             stroke="#e2e8f0"
             strokeWidth={strokeWidth}
           />
-          <circle
-            cx="50"
-            cy="50"
-            r={radius}
-            fill="transparent"
-            stroke="#ec4899"
-            strokeWidth={strokeWidth}
-            strokeDasharray={circumference}
-            strokeDashoffset={femaleOffset}
-            strokeLinecap="round"
-            className="transition-all duration-500 ease-out"
-          />
-          <circle
-            cx="50"
-            cy="50"
-            r={radius}
-            fill="transparent"
-            stroke="#3b82f6"
-            strokeWidth={strokeWidth}
-            strokeDasharray={circumference}
-            strokeDashoffset={maleOffset}
-            strokeLinecap="round"
-            transform={`rotate(${(femalePercentage / 100) * 360} 50 50)`}
-            className="transition-all duration-500 ease-out"
-          />
+          {chartTotal > 0 && (
+            <>
+              <circle
+                cx="50"
+                cy="50"
+                r={radius}
+                fill="transparent"
+                stroke="#ec4899"
+                strokeWidth={strokeWidth}
+                strokeDasharray={circumference}
+                strokeDashoffset={femaleOffset}
+                strokeLinecap="round"
+                className="transition-all duration-500 ease-out"
+              />
+              <circle
+                cx="50"
+                cy="50"
+                r={radius}
+                fill="transparent"
+                stroke="#3b82f6"
+                strokeWidth={strokeWidth}
+                strokeDasharray={circumference}
+                strokeDashoffset={maleOffset}
+                strokeLinecap="round"
+                transform={`rotate(${(femalePercentage / 100) * 360} 50 50)`}
+                className="transition-all duration-500 ease-out"
+              />
+            </>
+          )}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-lg font-bold text-slate-800">{enrollment}</span>
+          <span className="text-lg font-bold text-slate-800">{chartTotal}</span>
           <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">Total</span>
         </div>
       </div>
@@ -212,20 +227,28 @@ function GenderDonutChart({ enrollment }) {
   );
 }
 
-function EnrollmentLineChart({ enrollment }) {
+function EnrollmentLineChart({ data }) {
   const [hoveredPoint, setHoveredPoint] = useState(null);
-  
-  const data = useMemo(() => {
-    const base = Math.max(enrollment, 10);
-    return [
-      { term: '23/24 T1', count: Math.round(base * 0.75) },
-      { term: '23/24 T2', count: Math.round(base * 0.85) },
-      { term: '24/25 T1', count: Math.round(base * 0.95) },
-      { term: 'Current', count: base },
-    ];
-  }, [enrollment]);
 
-  const maxVal = Math.max(...data.map(d => d.count), 20);
+  const chartData = useMemo(
+    () => (Array.isArray(data) ? data.map((item) => ({
+      term: item.month || item.label || '',
+      count: Number(item.count || 0),
+    })) : []),
+    [data]
+  );
+
+  const hasData = chartData.some((item) => item.count > 0);
+
+  if (!hasData) {
+    return (
+      <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-sm font-medium text-slate-500">
+        No enrollment history yet.
+      </div>
+    );
+  }
+
+  const maxVal = Math.max(...chartData.map(d => d.count), 20);
   const chartHeight = 120;
   const chartWidth = 320;
   const padding = { top: 15, right: 15, bottom: 20, left: 35 };
@@ -233,8 +256,8 @@ function EnrollmentLineChart({ enrollment }) {
   const graphHeight = chartHeight - padding.top - padding.bottom;
   const graphWidth = chartWidth - padding.left - padding.right;
   
-  const points = data.map((d, i) => {
-    const x = padding.left + (i / (data.length - 1)) * graphWidth;
+  const points = chartData.map((d, i) => {
+    const x = chartData.length > 1 ? padding.left + (i / (chartData.length - 1)) * graphWidth : padding.left + graphWidth / 2;
     const y = padding.top + graphHeight - (d.count / maxVal) * graphHeight;
     return { x, y, term: d.term, count: d.count };
   });
@@ -469,20 +492,8 @@ export default function AdminDashboard() {
     ? dashboardData.recentActivities
     : [];
 
-  const financialData = useMemo(() => {
-    const outstanding = Number(dashboardData?.outstandingFees || 0);
-    const enrollment = Number(dashboardData?.totalEnrollment || 0);
-    const baseValue = Math.max(enrollment * 150, 5000);
-    
-    return [
-      { month: 'Jan', collected: baseValue * 0.8, outstanding: outstanding * 0.1 },
-      { month: 'Feb', collected: baseValue * 0.95, outstanding: outstanding * 0.08 },
-      { month: 'Mar', collected: baseValue * 1.1, outstanding: outstanding * 0.05 },
-      { month: 'Apr', collected: baseValue * 1.05, outstanding: outstanding * 0.07 },
-      { month: 'May', collected: baseValue * 1.25, outstanding: outstanding * 0.12 },
-      { month: 'Jun', collected: baseValue * 1.4, outstanding: outstanding * 0.15 },
-    ];
-  }, [dashboardData]);
+  const financialData = Array.isArray(dashboardData?.collectionTrend) ? dashboardData.collectionTrend : [];
+  const enrollmentTrend = Array.isArray(dashboardData?.enrollmentTrend) ? dashboardData.enrollmentTrend : [];
 
   if (loading) {
     return <PageLoader label="Loading admin dashboard..." />;
@@ -606,12 +617,16 @@ export default function AdminDashboard() {
             <div className="sm:border-r sm:border-slate-100 pr-2 flex justify-center">
               <div>
                 <p className="text-xs font-bold text-slate-400 uppercase mb-2 tracking-wider text-center">Gender Demographics</p>
-                <GenderDonutChart enrollment={Number(dashboardData?.totalEnrollment || 0)} />
+                <GenderDonutChart
+                  enrollment={Number(dashboardData?.totalEnrollment || 0)}
+                  maleCount={Number(dashboardData?.maleStudents || 0)}
+                  femaleCount={Number(dashboardData?.femaleStudents || 0)}
+                />
               </div>
             </div>
             <div>
               <p className="text-xs font-bold text-slate-400 uppercase mb-2 tracking-wider text-center sm:text-left">Enrollment Growth</p>
-              <EnrollmentLineChart enrollment={Number(dashboardData?.totalEnrollment || 0)} />
+              <EnrollmentLineChart data={enrollmentTrend} />
             </div>
           </div>
         </section>
