@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, CreditCard, Download, Landmark, Pencil, Plus, ReceiptText, Trash2, Wallet } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import Input from '../../components/common/Input';
@@ -49,6 +49,7 @@ export default function Finances() {
   const [activeFinanceTab, setActiveFinanceTab] = useState('fees');
   const [expandedFeeIds, setExpandedFeeIds] = useState([]);
   const [feeFilterNotice, setFeeFilterNotice] = useState('');
+  const feeFormRef = useRef(null);
 
   const loadPage = async (activeFilters = filters) => {
     const settingsRes = await settingsService.getSettings();
@@ -299,7 +300,9 @@ export default function Finances() {
   const startEditFee = (fee) => {
     const items = getFeeItems(fee).map((item) => ({ name: item.name || '', amount: String(item.amount || '') }));
 
+    setActiveFinanceTab('fees');
     setEditingFeeId(fee._id);
+    setExpandedFeeIds((current) => (current.includes(fee._id) ? current : [...current, fee._id]));
     setFeeForm({
       session: fee.session?._id || '',
       term: fee.term || 'First Term',
@@ -307,6 +310,14 @@ export default function Finances() {
       amount: String(fee.amount || ''),
       description: fee.description || 'School Fees',
       items,
+    });
+    window.setTimeout(() => {
+      feeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+    toast({
+      variant: 'success',
+      title: 'Editing fee structure',
+      description: `${fee.class?.name || 'Class'} fee structure is loaded in the form above.`,
     });
   };
 
