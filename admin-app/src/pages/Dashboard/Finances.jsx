@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CreditCard, Download, Landmark, Pencil, Plus, ReceiptText, Trash2, Wallet } from 'lucide-react';
+import { ChevronDown, CreditCard, Download, Landmark, Pencil, Plus, ReceiptText, Trash2, Wallet } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import Input from '../../components/common/Input';
 import { Select, Textarea } from '../../components/common/Input';
@@ -25,6 +25,10 @@ function downloadBlob(content, filename, type = 'text/html') {
 
 const createEmptyFeeItem = () => ({ name: '', amount: '' });
 
+const getFeeItems = (fee) => (
+  fee.items?.length ? fee.items : [{ name: fee.description || 'School Fees', amount: fee.amount }]
+);
+
 export default function Finances() {
   const role = useAuthStore((state) => state.user?.role);
   const isAdmin = role === 'admin';
@@ -43,35 +47,81 @@ export default function Finances() {
   const [savingPayment, setSavingPayment] = useState(false);
   const [editingFeeId, setEditingFeeId] = useState('');
   const [activeFinanceTab, setActiveFinanceTab] = useState('fees');
+  const [expandedFeeIds, setExpandedFeeIds] = useState([]);
 
   const loadPage = async (activeFilters = filters) => {
-    const feeParams = {};
-    if (activeFilters.session) feeParams.session = activeFilters.session;
-    if (activeFilters.term) feeParams.term = activeFilters.term;
+    const settingsRes = await settingsService.getSettings();
+    const settingsPayload = settingsRes.data || { sessions: [], classes: [], school: null };
+    setSettingsData(settingsPayload);
 
-    const [settingsRes, studentsRes, feesRes, paymentsRes, outstandingRes] = await Promise.all([
-      settingsService.getSettings(),
+    const defaultSessionId = settingsPayload.school?.currentSession?._id || settingsPayload.school?.currentSession || settingsPayload.sessions?.[0]?._id || '';
+    const defaultTerm = settingsPayload.school?.currentTerm || 'First Term';
+    const defaultClassId = settingsPayload.classes?.[0]?._id || '';
+    const resolvedFilters = {
+      session: activeFilters.session || defaultSessionId,
+      term: activeFilters.term || defaultTerm,
+    };
+    const feeParams = {};
+    if (resolvedFilters.session) feeParams.session = resolvedFilters.session;
+    if (resolvedFilters.term) feeParams.term = resolvedFilters.term;
+
+    const [studentsResult, feesResult, paymentsResult, outstandingResult] = await Promise.allSettled([
       studentService.getAll({ limit: 200 }),
       feeService.getFees(feeParams),
       feeService.getPayments({ ...feeParams, limit: 50 }),
       feeService.getOutstanding(feeParams),
     ]);
 
-    const settingsPayload = settingsRes.data || { sessions: [], classes: [], school: null };
-    setSettingsData(settingsPayload);
-    setStudents(studentsRes.data || []);
-    setFees(feesRes.data || []);
-    setPayments(paymentsRes.data || []);
-    setOutstanding(outstandingRes.data || []);
+    if (studentsResult.status === 'fulfilled') {
+      setStudents(studentsResult.value.data || []);
+    } else {
+      setStudents([]);
+      toast({
+        variant: 'destructive',
+        title: 'Students unavailable',
+        description: studentsResult.reason?.response?.data?.error || 'Student records could not be loaded for payments.',
+      });
+    }
 
-    const defaultSessionId = settingsPayload.school?.currentSession?._id || settingsPayload.school?.currentSession || settingsPayload.sessions?.[0]?._id || '';
-    const defaultTerm = settingsPayload.school?.currentTerm || 'First Term';
-    const defaultClassId = settingsPayload.classes?.[0]?._id || '';
-    const defaultStudentId = (studentsRes.data || [])[0]?._id || '';
+    if (feesResult.status === 'fulfilled') {
+      setFees(feesResult.value.data || []);
+    } else {
+      setFees([]);
+      toast({
+        variant: 'destructive',
+        title: 'Fee structures unavailable',
+        description: feesResult.reason?.response?.data?.error || 'Fee structures could not be loaded.',
+      });
+    }
+
+    if (paymentsResult.status === 'fulfilled') {
+      setPayments(paymentsResult.value.data || []);
+    } else {
+      setPayments([]);
+      toast({
+        variant: 'destructive',
+        title: 'Payments unavailable',
+        description: paymentsResult.reason?.response?.data?.error || 'Recent payments could not be loaded.',
+      });
+    }
+
+    if (outstandingResult.status === 'fulfilled') {
+      setOutstanding(outstandingResult.value.data || []);
+    } else {
+      setOutstanding([]);
+      toast({
+        variant: 'destructive',
+        title: 'Outstanding balances unavailable',
+        description: outstandingResult.reason?.response?.data?.error || 'Outstanding balances could not be loaded.',
+      });
+    }
+
+    const loadedStudents = studentsResult.status === 'fulfilled' ? studentsResult.value.data || [] : [];
+    const defaultStudentId = loadedStudents[0]?._id || '';
 
     setFilters((current) => ({
-      session: current.session || defaultSessionId,
-      term: current.term || defaultTerm,
+      session: current.session || resolvedFilters.session,
+      term: current.term || resolvedFilters.term,
     }));
     setFeeForm((current) => ({
       ...current,
@@ -86,7 +136,7 @@ export default function Finances() {
       term: current.term || defaultTerm,
     }));
     if (!studentSearch && defaultStudentId) {
-      const defaultStudent = (studentsRes.data || []).find((student) => student._id === defaultStudentId);
+      const defaultStudent = loadedStudents.find((student) => student._id === defaultStudentId);
       if (defaultStudent) setStudentSearch(`${defaultStudent.firstName} ${defaultStudent.lastName}`);
     }
   };
@@ -222,9 +272,7 @@ export default function Finances() {
   };
 
   const startEditFee = (fee) => {
-    const items = fee.items?.length
-      ? fee.items.map((item) => ({ name: item.name || '', amount: String(item.amount || '') }))
-      : [{ name: fee.description || 'School Fees', amount: String(fee.amount || '') }];
+    const items = getFeeItems(fee).map((item) => ({ name: item.name || '', amount: String(item.amount || '') }));
 
     setEditingFeeId(fee._id);
     setFeeForm({
@@ -235,6 +283,14 @@ export default function Finances() {
       description: fee.description || 'School Fees',
       items,
     });
+  };
+
+  const toggleFeeBreakdown = (feeId) => {
+    setExpandedFeeIds((current) => (
+      current.includes(feeId)
+        ? current.filter((id) => id !== feeId)
+        : [...current, feeId]
+    ));
   };
 
   const printReceipt = (payment) => {
