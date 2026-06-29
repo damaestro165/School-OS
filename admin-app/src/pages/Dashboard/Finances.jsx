@@ -683,7 +683,7 @@ export default function Finances() {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 ">
         <section className="card overflow-hidden">
           <div className="border-b border-slate-100 p-5">
             <h2 className="text-lg font-heading font-extrabold text-slate-900">Fee Structure</h2>
