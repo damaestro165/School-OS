@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, CreditCard, Download, Landmark, Pencil, Plus, ReceiptText, Trash2, Wallet } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import Input from '../../components/common/Input';
@@ -665,29 +665,64 @@ export default function Finances() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {fees.length > 0 ? fees.map((fee) => (
-                  <tr key={fee._id}>
-                    <td className="px-6 py-4 font-semibold text-slate-900">{fee.class?.name || 'Class'}</td>
-                    <td className="px-6 py-4 text-slate-600">{fee.session?.name || 'Session'}</td>
-                    <td className="px-6 py-4"><Badge variant="primary">{fee.term}</Badge></td>
-                    <td className="px-6 py-4 text-slate-600">
-                      <div className="min-w-48 space-y-1">
-                        {(fee.items?.length ? fee.items : [{ name: fee.description || 'School Fees', amount: fee.amount }]).map((item, index) => (
-                          <div key={`${fee._id}-${index}`} className="flex items-center justify-between gap-4 text-xs">
-                            <span>{item.name}</span>
-                            <span className="font-semibold text-slate-800">{formatCurrency(item.amount)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 font-semibold text-slate-900">{formatCurrency(fee.amount)}</td>
-                    <td className="px-6 py-4">
-                      <button onClick={() => startEditFee(fee)} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700">
-                        <Pencil size={14} /> Edit
-                      </button>
-                    </td>
-                  </tr>
-                )) : (
+                {fees.length > 0 ? fees.map((fee) => {
+                  const feeItems = getFeeItems(fee);
+                  const visibleItems = feeItems.slice(0, 2);
+                  const hiddenItemCount = Math.max(feeItems.length - visibleItems.length, 0);
+                  const isExpanded = expandedFeeIds.includes(fee._id);
+
+                  return (
+                    <Fragment key={fee._id}>
+                      <tr className="hover:bg-slate-50/60">
+                        <td className="px-6 py-4 font-semibold text-slate-900">{fee.class?.name || 'Class'}</td>
+                        <td className="px-6 py-4 text-slate-600">{fee.session?.name || 'Session'}</td>
+                        <td className="px-6 py-4"><Badge variant="primary">{fee.term}</Badge></td>
+                        <td className="px-6 py-4 text-slate-600">
+                          <button
+                            type="button"
+                            onClick={() => toggleFeeBreakdown(fee._id)}
+                            className="flex min-w-56 max-w-md items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-blue-200 hover:bg-blue-50"
+                          >
+                            <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">
+                              {visibleItems.map((item) => `${item.name} ${formatCurrency(item.amount)}`).join(' · ')}
+                              {hiddenItemCount > 0 ? ` · +${hiddenItemCount} more` : ''}
+                            </span>
+                            <ChevronDown
+                              size={16}
+                              className={`shrink-0 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                            />
+                          </button>
+                        </td>
+                        <td className="px-6 py-4 font-semibold text-slate-900">{formatCurrency(fee.amount)}</td>
+                        <td className="px-6 py-4">
+                          <button onClick={() => startEditFee(fee)} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700">
+                            <Pencil size={14} /> Edit
+                          </button>
+                        </td>
+                      </tr>
+                      {isExpanded ? (
+                        <tr className="bg-slate-50/80">
+                          <td colSpan="6" className="px-6 py-4">
+                            <div className="ml-auto max-w-xl rounded-xl border border-slate-200 bg-white p-4">
+                              <div className="space-y-2">
+                                {feeItems.map((item, index) => (
+                                  <div key={`${fee._id}-detail-${index}`} className="flex items-center justify-between gap-4 text-sm">
+                                    <span className="font-medium text-slate-700">{item.name}</span>
+                                    <span className="font-bold text-slate-900">{formatCurrency(item.amount)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-sm">
+                                <span className="font-bold text-slate-900">Total</span>
+                                <span className="font-extrabold text-blue-700">{formatCurrency(fee.amount)}</span>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                }) : (
                   <tr><td colSpan="6" className="px-6 py-10 text-center text-slate-500">No fee structures match the selected filters.</td></tr>
                 )}
               </tbody>
