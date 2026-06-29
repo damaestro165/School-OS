@@ -48,6 +48,7 @@ export default function Finances() {
   const [editingFeeId, setEditingFeeId] = useState('');
   const [activeFinanceTab, setActiveFinanceTab] = useState('fees');
   const [expandedFeeIds, setExpandedFeeIds] = useState([]);
+  const [feeFilterNotice, setFeeFilterNotice] = useState('');
 
   const loadPage = async (activeFilters = filters) => {
     const settingsRes = await settingsService.getSettings();
@@ -84,9 +85,33 @@ export default function Finances() {
     }
 
     if (feesResult.status === 'fulfilled') {
-      setFees(feesResult.value.data || []);
+      const filteredFees = feesResult.value.data || [];
+      if (filteredFees.length === 0 && (feeParams.session || feeParams.term)) {
+        try {
+          const allFeesRes = await feeService.getFees();
+          const allFees = allFeesRes.data || [];
+          setFees(allFees);
+          setFeeFilterNotice(
+            allFees.length > 0
+              ? 'No fee structures match the selected session and term, so all saved fee structures are shown below.'
+              : ''
+          );
+        } catch (err) {
+          setFees([]);
+          setFeeFilterNotice('');
+          toast({
+            variant: 'destructive',
+            title: 'Fee structures unavailable',
+            description: err.response?.data?.error || 'Fee structures could not be loaded.',
+          });
+        }
+      } else {
+        setFees(filteredFees);
+        setFeeFilterNotice('');
+      }
     } else {
       setFees([]);
+      setFeeFilterNotice('');
       toast({
         variant: 'destructive',
         title: 'Fee structures unavailable',
