@@ -4,14 +4,16 @@ const { protect, authorize, authorizeStudentRecordAccess } = require('../middlew
 const { validate } = require('../middleware/validation');
 const { feeValidators } = require('../validators');
 const {
-  getFees, createFee, updateFee,
+  getFees, createFee, updateFee, deleteFee,
   recordPayment, getStudentPayments, getOutstandingFees, getPayments,
   reversePayment, getStudentLedger,
 } = require('../controllers/feeController');
 
 // Fees
 router.route('/fees').get(protect, getFees).post(protect, authorize('admin'), ...validate(feeValidators.createFee), createFee);
-router.route('/fees/:id').put(protect, authorize('admin'), ...validate(feeValidators.updateFee), updateFee);
+router.route('/fees/:id')
+  .put(protect, authorize('admin'), ...validate(feeValidators.updateFee), updateFee)
+  .delete(protect, authorize('admin'), deleteFee);
 
 // Payments
 router.route('/payments').get(protect, authorize('admin'), getPayments).post(protect, authorize('admin'), ...validate(feeValidators.recordPayment), recordPayment);
