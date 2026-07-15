@@ -459,3 +459,39 @@ exports.getStudentLedger = async (req, res, next) => {
     next(err);
   }
 };
+exports.deleteFee = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { id } = req.params;
+
+    // 1. Ensure the fee exists and belongs to the active school
+    const fee = await prisma.fee.findFirst({
+      where: { id, schoolId },
+      include: feeInclude,
+    });
+
+    if (!fee) {
+      return res.status(404).json({ success: false, error: 'Fee record not found' });
+    }
+
+    // 2. Delete the fee
+    await prisma.fee.delete({
+      where: { id },
+    });
+
+    // 3. Log the deletion in your audit records
+    await createAuditLog(req, 'DELETE_FEE', {
+      feeId: fee.id,
+      description: fee.description,
+      amount: Number(fee.amount),
+      className: fee.class?.name || 'All Classes',
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Fee deleted successfully',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
