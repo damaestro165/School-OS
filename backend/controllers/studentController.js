@@ -48,7 +48,7 @@ const createStudentPortalAccount = async (tx, { schoolId, schoolSubdomain, stude
       passwordHash,
       role: 'STUDENT',
       status: 'ACTIVE',
-      isActive: student.isActive,
+      isActive: student.isActive ?? true,
       permissions: withMustChangePassword(),
       emergencyContactName: student.parentName || '',
       emergencyContactRole: 'Parent / Guardian',
@@ -136,9 +136,11 @@ exports.createStudent = async (req, res, next) => {
       select: { subdomain: true },
     });
 
- const MAX_ID_ATTEMPTS = 5;
+    const MAX_ID_ATTEMPTS = 5;
     let lastError = null;
     let result = null;
+
+    const reqStatus = req.body.status || 'active';
 
     for (let attempt = 0; attempt < MAX_ID_ATTEMPTS && !result; attempt += 1) {
       try {
@@ -155,7 +157,8 @@ exports.createStudent = async (req, res, next) => {
               gender: String(req.body.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE',
               classId: req.body.class,
               admissionDate: req.body.admissionDate ? new Date(req.body.admissionDate) : undefined,
-              status: req.body.status || 'active',
+              status: reqStatus,
+              isActive: reqStatus === 'active', // Safely sync isActive on creation
               parentName: req.body.parentName || '',
               parentPhone: req.body.parentPhone || '',
               parentEmail: req.body.parentEmail || '',
@@ -187,7 +190,6 @@ exports.createStudent = async (req, res, next) => {
         });
       } catch (err) {
         lastError = err;
-        // P2002 = unique constraint violation (schoolId_studentId). Retry with a fresh ID.
         const isStudentIdConflict =
           err.code === 'P2002' &&
           (Array.isArray(err.meta?.target)
@@ -197,7 +199,6 @@ exports.createStudent = async (req, res, next) => {
         if (!isStudentIdConflict) {
           throw err;
         }
-        // loop again to retry with a new ID
       }
     }
 
@@ -239,26 +240,45 @@ exports.updateStudent = async (req, res, next) => {
       ...(req.body.gender !== undefined ? { gender: String(req.body.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE' } : {}),
       ...(req.body.class !== undefined ? { classId: req.body.class } : {}),
       ...(req.body.admissionDate !== undefined ? { admissionDate: req.body.admissionDate ? new Date(req.body.admissionDate) : null } : {}),
-      ...(req.body.status !== undefined ? { status: req.body.status } : {}),
+      ...(req.body.status !== undefined ? { status: req.body.status, isActive: req.body.status === 'active' } : {}),
       ...(req.body.parentName !== undefined ? { parentName: req.body.parentName || '' } : {}),
       ...(req.body.parentPhone !== undefined ? { parentPhone: req.body.parentPhone || '' } : {}),
       ...(req.body.parentEmail !== undefined ? { parentEmail: req.body.parentEmail || '' } : {}),
       ...(req.body.parentAddress !== undefined ? { parentAddress: req.body.parentAddress || '' } : {}),
       ...(req.body.photo !== undefined ? { photo: req.body.photo || null } : {}),
-      ...(req.body.status !== undefined ? { isActive: req.body.status === 'active' } : {}),
     };
 
-    const updated = await prisma.student.updateMany({
-      where: { id: req.params.id, schoolId },
-      data,
+    // Use a transaction to safely handle both tables
+    const student = await prisma.$transaction(async (tx) => {
+      const studentToUpdate = await tx.student.findFirst({
+        where: { id: req.params.id, schoolId },
+      });
+
+      if (!studentToUpdate) return null;
+
+      const updatedStudent = await tx.student.update({
+        where: { id: req.params.id },
+        data,
+        include: studentInclude,
+      });
+
+      if (updatedStudent.userAccountId) {
+        await tx.user.update({
+          where: { id: updatedStudent.userAccountId },
+          data: {
+            firstName: updatedStudent.firstName,
+            lastName: updatedStudent.lastName,
+            phone: updatedStudent.parentPhone || '',
+            isActive: updatedStudent.isActive,
+            status: updatedStudent.isActive ? 'ACTIVE' : 'TERMINATED',
+          },
+        });
+      }
+
+      return updatedStudent;
     });
 
-    if (!updated.count) return res.status(404).json({ success: false, error: 'Student not found' });
-
-    const student = await prisma.student.findFirst({
-      where: { id: req.params.id, schoolId },
-      include: studentInclude,
-    });
+    if (!student) return res.status(404).json({ success: false, error: 'Student not found' });
 
     await createAuditLog(req, 'UPDATE_STUDENT', {
       studentId: student.id,
@@ -428,9 +448,18 @@ exports.deleteStudent = async (req, res, next) => {
         : await tx.user.findFirst({ where: { studentRecordId: student.id } });
 
       if (linkedUser?.id) {
+        // 1. Break the circular reference on the student record
+        await tx.student.update({
+          where: { id: student.id },
+          data: { userAccountId: null },
+        });
+        // 2. Safely delete the user account
         await tx.user.delete({ where: { id: linkedUser.id } });
       }
+      
+      // 3. Delete the student record
       await tx.student.delete({ where: { id: student.id } });
+      
       await tx.school.update({
         where: { id: schoolId },
         data: { totalStudents: { decrement: 1 } },
@@ -458,6 +487,11 @@ exports.bulkImport = async (req, res, next) => {
     const classExists = await prisma.class.findFirst({ where: { id: classId, schoolId } });
     if (!classExists) return res.status(404).json({ success: false, error: 'Class not found' });
 
+    const school = await prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { subdomain: true },
+    });
+
     const rows = parseStudentExcel(req.file.buffer);
     if (!rows.length) return res.status(400).json({ success: false, error: 'No valid data found in Excel file' });
 
@@ -471,28 +505,51 @@ exports.bulkImport = async (req, res, next) => {
           continue;
         }
 
-       let student = null;
+        let student = null;
         let bulkAttempts = 0;
         let bulkLastError = null;
 
         while (!student && bulkAttempts < 5) {
           bulkAttempts += 1;
           try {
-            student = await prisma.student.create({
-              data: {
+            student = await prisma.$transaction(async (tx) => {
+              const studentId = await generateStudentId(schoolId, tx);
+
+              const created = await tx.student.create({
+                data: {
+                  schoolId,
+                  classId,
+                  studentId,
+                  firstName: row.firstName,
+                  lastName: row.lastName,
+                  middleName: row.middleName || '',
+                  gender: String(row.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE',
+                  dateOfBirth: row.dateOfBirth ? new Date(row.dateOfBirth) : null,
+                  status: 'active',
+                  isActive: true, // Explicitly safe defaults on creation
+                  parentName: row.parentName || '',
+                  parentPhone: row.parentPhone || '',
+                  parentEmail: row.parentEmail || '',
+                  parentAddress: row.parentAddress || '',
+                },
+                include: studentInclude,
+              });
+
+              const password = generateTemporaryPassword(studentId);
+
+              await createStudentPortalAccount(tx, {
                 schoolId,
-                classId,
-                studentId: await generateStudentId(schoolId),
-                firstName: row.firstName,
-                lastName: row.lastName,
-                middleName: row.middleName || '',
-                gender: String(row.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE',
-                dateOfBirth: row.dateOfBirth ? new Date(row.dateOfBirth) : null,
-                parentName: row.parentName || '',
-                parentPhone: row.parentPhone || '',
-                parentEmail: row.parentEmail || '',
-                parentAddress: row.parentAddress || '',
-              },
+                schoolSubdomain: school?.subdomain,
+                student: created,
+                temporaryPassword: password,
+              });
+
+              const hydratedStudent = await tx.student.findUnique({
+                where: { id: created.id },
+                include: studentInclude,
+              });
+
+              return hydratedStudent;
             });
           } catch (bulkErr) {
             bulkLastError = bulkErr;
@@ -506,8 +563,8 @@ exports.bulkImport = async (req, res, next) => {
         }
 
         if (!student) throw bulkLastError || new Error('Could not generate a unique student ID');
-        importedStudents.push(student);
-        importedStudents.push(student);
+        
+        importedStudents.push(student); 
       } catch (error) {
         errors.push({ row, error: error.message });
       }
@@ -517,6 +574,10 @@ exports.bulkImport = async (req, res, next) => {
       await prisma.school.update({
         where: { id: schoolId },
         data: { totalStudents: { increment: importedStudents.length } },
+      });
+      await createAuditLog(req, 'BULK_IMPORT_STUDENTS', {
+        imported: importedStudents.length,
+        failed: errors.length,
       });
     }
 
@@ -561,12 +622,42 @@ exports.bulkTransfer = async (req, res, next) => {
       await ensureClassIds(classId, schoolId);
     }
 
-    const result = await prisma.student.updateMany({
-      where: {
-        id: { in: studentIds },
-        schoolId,
-      },
-      data,
+    // Run within transaction to keep Students & Users synchronized on deactivation
+    const result = await prisma.$transaction(async (tx) => {
+      const updateResult = await tx.student.updateMany({
+        where: {
+          id: { in: studentIds },
+          schoolId,
+        },
+        data,
+      });
+
+      if (status) {
+        const isActive = status === 'active';
+        // Get all student records updated that have a userAccountId
+        const updatedStudents = await tx.student.findMany({
+          where: {
+            id: { in: studentIds },
+            schoolId,
+            userAccountId: { not: null }
+          },
+          select: { userAccountId: true }
+        });
+
+        const userAccountIds = updatedStudents.map(s => s.userAccountId);
+
+        if (userAccountIds.length > 0) {
+          await tx.user.updateMany({
+            where: { id: { in: userAccountIds } },
+            data: {
+              isActive,
+              status: isActive ? 'ACTIVE' : 'TERMINATED'
+            }
+          });
+        }
+      }
+
+      return updateResult;
     });
 
     await createAuditLog(req, classId ? 'BULK_CLASS_TRANSFER' : 'BULK_GRADUATION_STATUS', {
@@ -639,4 +730,3 @@ exports.exportStudents = async (req, res, next) => {
     next(err);
   }
 };
-
