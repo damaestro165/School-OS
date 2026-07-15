@@ -25,9 +25,13 @@ function downloadBlob(content, filename, type = 'text/html') {
 
 const createEmptyFeeItem = () => ({ name: '', amount: '' });
 
-const getFeeItems = (fee) => (
-  fee.items?.length ? fee.items : [{ name: fee.description || 'School Fees', amount: fee.amount }]
-);
+const getFeeItems = (fee) => {
+  const items = fee.items?.length ? fee.items : [{ name: fee.description || 'School Fees', amount: fee.amount }];
+  return items.map((item) => ({
+    ...item,
+    name: item.name ? item.name.charAt(0).toUpperCase() + item.name.slice(1) : '',
+  }));
+};
 
 export default function Finances() {
   const role = useAuthStore((state) => state.user?.role);
@@ -520,64 +524,56 @@ export default function Finances() {
       {/* ── Stat Cards ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* Configured Fees */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 to-blue-750 p-5 text-white shadow-lg shadow-blue-200">
-          <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
-          <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
-          <div className="relative flex items-start justify-between">
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md hover:border-slate-300/80 transition-all duration-300">
+          <div className="flex items-start justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-blue-100/90">Configured Fees</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight">{formatCurrency(totalConfiguredFees)}</p>
-              <p className="mt-1 text-xs text-blue-100/80">{fees.length} fee structure{fees.length !== 1 ? 's' : ''}</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Configured Fees</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900 tracking-tight">{formatCurrency(totalConfiguredFees)}</p>
+              <p className="mt-1 text-xs text-slate-500 font-medium">{fees.length} fee structure{fees.length !== 1 ? 's' : ''}</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
+            <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600 ring-4 ring-blue-50/50 transition-all group-hover:scale-105 duration-300">
               <Landmark size={20} />
             </div>
           </div>
         </div>
 
         {/* Collected Payments */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-650 p-5 text-white shadow-lg shadow-emerald-200">
-          <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
-          <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
-          <div className="relative flex items-start justify-between">
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md hover:border-slate-300/80 transition-all duration-300">
+          <div className="flex items-start justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-emerald-100/90">Collected Payments</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight">{formatCurrency(totalCollected)}</p>
-              <p className="mt-1 text-xs text-emerald-100/80">{payments.length} payment{payments.length !== 1 ? 's' : ''} recorded</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Collected Payments</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900 tracking-tight">{formatCurrency(totalCollected)}</p>
+              <p className="mt-1 text-xs text-slate-500 font-medium">{payments.length} payment{payments.length !== 1 ? 's' : ''} recorded</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
+            <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600 ring-4 ring-emerald-50/50 transition-all group-hover:scale-105 duration-300">
               <CreditCard size={20} />
             </div>
           </div>
         </div>
 
         {/* Outstanding */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 to-orange-550 p-5 text-white shadow-lg shadow-amber-200">
-          <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
-          <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
-          <div className="relative flex items-start justify-between">
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md hover:border-slate-300/80 transition-all duration-300">
+          <div className="flex items-start justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-amber-100/90">Outstanding</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight">{formatCurrency(totalOutstanding)}</p>
-              <p className="mt-1 text-xs text-amber-100/80">Unpaid balance</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Outstanding</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900 tracking-tight">{formatCurrency(totalOutstanding)}</p>
+              <p className="mt-1 text-xs text-slate-500 font-medium">Unpaid balance</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
+            <div className="rounded-xl bg-amber-50 p-2.5 text-amber-600 ring-4 ring-amber-50/50 transition-all group-hover:scale-105 duration-300">
               <TrendingUp size={20} />
             </div>
           </div>
         </div>
 
         {/* Students Owing */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-violet-600 to-purple-750 p-5 text-white shadow-lg shadow-violet-200">
-          <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
-          <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
-          <div className="relative flex items-start justify-between">
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md hover:border-slate-300/80 transition-all duration-300">
+          <div className="flex items-start justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-violet-100/90">Students Owing</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight">{outstandingStudents}</p>
-              <p className="mt-1 text-xs text-violet-100/80">With unpaid fees</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Students Owing</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900 tracking-tight">{outstandingStudents}</p>
+              <p className="mt-1 text-xs text-slate-500 font-medium">With unpaid fees</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
+            <div className="rounded-xl bg-purple-50 p-2.5 text-purple-600 ring-4 ring-purple-50/50 transition-all group-hover:scale-105 duration-300">
               <ReceiptText size={20} />
             </div>
           </div>
@@ -619,7 +615,7 @@ export default function Finances() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h2 className="text-base font-heading font-extrabold text-slate-900">
-                    {editingFeeId ? '✏️ Edit Fee Structure' : '➕ Create Fee Structure'}
+                    {editingFeeId ? 'Edit Fee Structure' : 'Create Fee Structure'}
                   </h2>
                   <p className="mt-0.5 text-sm text-slate-500">Configure class fees for the active academic period.</p>
                 </div>
@@ -667,13 +663,19 @@ export default function Finances() {
                 </div>
 
                 <div className="space-y-2.5">
+                  {/* Column Headers */}
+                  <div className="flex gap-3 text-xs font-bold uppercase tracking-wider text-slate-400/90 px-1">
+                    <span className="flex-1">Item Name</span>
+                    <span className="w-[180px]">Amount</span>
+                    <span className="w-10 shrink-0" />
+                  </div>
+
                   {feeForm.items.map((item, index) => (
                     <div
                       key={index}
-                      className="flex items-end gap-3 animate-in fade-in slide-in-from-top-1 duration-150"
+                      className="flex items-center gap-3 animate-in fade-in slide-in-from-top-1 duration-150"
                     >
                       <div className="flex-1">
-                        {index === 0 && <label className="mb-1.5 block text-xs font-semibold text-slate-400 uppercase tracking-wide">Item Name</label>}
                         <input
                           type="text"
                           value={item.name}
@@ -683,7 +685,6 @@ export default function Finances() {
                         />
                       </div>
                       <div className="w-[180px]">
-                        {index === 0 && <label className="mb-1.5 block text-xs font-semibold text-slate-400 uppercase tracking-wide">Amount</label>}
                         <div className="relative">
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-medium">$</span>
                           <input
@@ -742,7 +743,7 @@ export default function Finances() {
           {activeFinanceTab === 'payments' ? (
             <form onSubmit={handleRecordPayment} className="space-y-6">
               <div>
-                <h2 className="text-base font-heading font-extrabold text-slate-900">💳 Record Payment</h2>
+                <h2 className="text-base font-heading font-extrabold text-slate-900">Record Payment</h2>
                 <p className="mt-0.5 text-sm text-slate-500">Post a payment against a student for the active session and term.</p>
               </div>
               <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
