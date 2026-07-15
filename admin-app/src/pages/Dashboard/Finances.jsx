@@ -493,25 +493,25 @@ export default function Finances() {
             Manage fee structures, record payments, and follow outstanding balances.
           </p>
         </div>
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
-          <Select
+        <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+          <select
             value={filters.session}
             onChange={(event) => setFilters((current) => ({ ...current, session: event.target.value }))}
-            className="mb-0 min-w-[160px] border-0 bg-transparent shadow-none focus:ring-0"
+            className="h-8 min-w-[140px] border-0 bg-transparent py-1 pl-3 pr-8 text-sm font-semibold text-slate-700 outline-none focus:ring-0 cursor-pointer"
           >
             {activeSessionOptions.map((session) => (
               <option key={session._id} value={session._id}>{session.name}</option>
             ))}
-          </Select>
-          <div className="h-5 w-px bg-slate-200" />
-          <Select
+          </select>
+          <div className="h-4 w-px bg-slate-200" />
+          <select
             value={filters.term}
             onChange={(event) => setFilters((current) => ({ ...current, term: event.target.value }))}
-            className="mb-0 min-w-[140px] border-0 bg-transparent shadow-none focus:ring-0"
+            className="h-8 min-w-[120px] border-0 bg-transparent py-1 pl-3 pr-8 text-sm font-semibold text-slate-700 outline-none focus:ring-0 cursor-pointer"
           >
             {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
-          </Select>
-          <Button variant="primary" size="sm" loading={refreshing} onClick={refreshWithFilters} className="rounded-lg">
+          </select>
+          <Button variant="primary" size="sm" loading={refreshing} onClick={refreshWithFilters} className="rounded-lg py-1 px-3 h-8 text-xs">
             Apply
           </Button>
         </div>
@@ -520,64 +520,64 @@ export default function Finances() {
       {/* ── Stat Cards ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* Configured Fees */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 p-5 text-white shadow-lg shadow-blue-200">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 to-blue-750 p-5 text-white shadow-lg shadow-blue-200">
           <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
           <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
           <div className="relative flex items-start justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-blue-100">Configured Fees</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-blue-100/90">Configured Fees</p>
               <p className="mt-2 text-3xl font-extrabold tracking-tight">{formatCurrency(totalConfiguredFees)}</p>
-              <p className="mt-1 text-xs text-blue-200">{fees.length} fee structure{fees.length !== 1 ? 's' : ''}</p>
+              <p className="mt-1 text-xs text-blue-100/80">{fees.length} fee structure{fees.length !== 1 ? 's' : ''}</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm">
+            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
               <Landmark size={20} />
             </div>
           </div>
         </div>
 
         {/* Collected Payments */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 p-5 text-white shadow-lg shadow-emerald-200">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-650 p-5 text-white shadow-lg shadow-emerald-200">
           <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
           <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
           <div className="relative flex items-start justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-100">Collected Payments</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-100/90">Collected Payments</p>
               <p className="mt-2 text-3xl font-extrabold tracking-tight">{formatCurrency(totalCollected)}</p>
-              <p className="mt-1 text-xs text-emerald-200">{payments.length} payment{payments.length !== 1 ? 's' : ''} recorded</p>
+              <p className="mt-1 text-xs text-emerald-100/80">{payments.length} payment{payments.length !== 1 ? 's' : ''} recorded</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm">
+            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
               <CreditCard size={20} />
             </div>
           </div>
         </div>
 
         {/* Outstanding */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 p-5 text-white shadow-lg shadow-amber-200">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 to-orange-550 p-5 text-white shadow-lg shadow-amber-200">
           <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
           <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
           <div className="relative flex items-start justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-amber-100">Outstanding</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-amber-100/90">Outstanding</p>
               <p className="mt-2 text-3xl font-extrabold tracking-tight">{formatCurrency(totalOutstanding)}</p>
-              <p className="mt-1 text-xs text-amber-200">Unpaid balance</p>
+              <p className="mt-1 text-xs text-amber-100/80">Unpaid balance</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm">
+            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
               <TrendingUp size={20} />
             </div>
           </div>
         </div>
 
         {/* Students Owing */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-violet-600 to-purple-700 p-5 text-white shadow-lg shadow-violet-200">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-violet-600 to-purple-750 p-5 text-white shadow-lg shadow-violet-200">
           <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
           <div className="absolute -bottom-6 -right-2 h-32 w-32 rounded-full bg-white/5" />
           <div className="relative flex items-start justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-violet-100">Students Owing</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-violet-100/90">Students Owing</p>
               <p className="mt-2 text-3xl font-extrabold tracking-tight">{outstandingStudents}</p>
-              <p className="mt-1 text-xs text-violet-200">With unpaid fees</p>
+              <p className="mt-1 text-xs text-violet-100/80">With unpaid fees</p>
             </div>
-            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm">
+            <div className="rounded-xl bg-white/20 p-2.5 backdrop-blur-sm shadow-inner">
               <ReceiptText size={20} />
             </div>
           </div>
@@ -585,9 +585,9 @@ export default function Finances() {
       </div>
 
       {/* ── Action Panel (Tabs + Forms) ── */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm" ref={feeFormRef}>
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden" ref={feeFormRef}>
         {/* Tab Bar */}
-        <div className="flex items-center gap-1 border-b border-slate-100 px-4 pt-3">
+        <div className="flex items-center gap-1 border-b border-slate-100 bg-slate-50/50 px-4 pt-3">
           {[
             { id: 'fees', label: 'Create Fee Structure', icon: Landmark },
             { id: 'payments', label: 'Record Payment', icon: CreditCard },
@@ -601,25 +601,22 @@ export default function Finances() {
                 onClick={() => setActiveFinanceTab(tab.id)}
                 className={`relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition-all duration-200 ${
                   isActive
-                    ? 'text-blue-600'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'text-blue-600 bg-white border-t border-x border-slate-100 rounded-t-xl -mb-[1px]'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/50 rounded-t-xl'
                 }`}
               >
                 <Icon size={15} />
                 {tab.label}
-                {isActive && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-t-full bg-blue-600" />
-                )}
               </button>
             );
           })}
         </div>
 
-        <div className="p-5">
+        <div className="p-6">
           {/* Create / Edit Fee Structure Form */}
           {activeFinanceTab === 'fees' ? (
-            <form onSubmit={handleCreateFee} className="rounded-2xl border border-slate-200 bg-slate-50/40 p-5">
-              <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <form onSubmit={handleCreateFee} className="space-y-6">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h2 className="text-base font-heading font-extrabold text-slate-900">
                     {editingFeeId ? '✏️ Edit Fee Structure' : '➕ Create Fee Structure'}
@@ -629,7 +626,7 @@ export default function Finances() {
                 <Badge variant="primary" className="self-start">{activeTermOptions[0]}</Badge>
               </div>
 
-              <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
                 <Select
                   label="Session"
                   value={feeForm.session}
@@ -658,67 +655,70 @@ export default function Finances() {
               </div>
 
               {/* Fee Breakdown */}
-              <div className="mt-4">
-                <div className="mb-3 flex items-center justify-between">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <div>
-                    <p className="text-sm font-semibold text-slate-800">Fee Breakdown</p>
-                    <p className="text-xs text-slate-500">Add tuition, uniforms, books, exam fees, or any other class charges.</p>
+                    <p className="text-sm font-semibold text-slate-800">Fee Items</p>
+                    <p className="text-xs text-slate-500">Specify cost breakdown for this class.</p>
                   </div>
-                  <Button type="button" variant="outline" size="sm" onClick={addFeeItem}>
+                  <Button type="button" variant="outline" size="sm" onClick={addFeeItem} className="h-8 rounded-lg">
                     <Plus size={14} className="mr-1" /> Add Item
                   </Button>
                 </div>
 
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  {/* Column Headers */}
-                  <div className="grid grid-cols-[1fr_160px_44px] gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    <span>Item</span>
-                    <span>Amount</span>
-                    <span />
-                  </div>
+                <div className="space-y-2.5">
                   {feeForm.items.map((item, index) => (
                     <div
                       key={index}
-                      className="grid grid-cols-[1fr_160px_44px] items-center gap-3 border-b border-slate-100 px-4 py-2 last:border-0"
+                      className="flex items-end gap-3 animate-in fade-in slide-in-from-top-1 duration-150"
                     >
-                      <input
-                        type="text"
-                        value={item.name}
-                        onChange={(event) => updateFeeItem(index, 'name', event.target.value)}
-                        placeholder="e.g. School Uniform"
-                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        value={item.amount}
-                        onChange={(event) => updateFeeItem(index, 'amount', event.target.value)}
-                        placeholder="0"
-                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
-                      />
+                      <div className="flex-1">
+                        {index === 0 && <label className="mb-1.5 block text-xs font-semibold text-slate-400 uppercase tracking-wide">Item Name</label>}
+                        <input
+                          type="text"
+                          value={item.name}
+                          onChange={(event) => updateFeeItem(index, 'name', event.target.value)}
+                          placeholder="e.g. Tuition Fees, Books, School Uniform"
+                          className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
+                        />
+                      </div>
+                      <div className="w-[180px]">
+                        {index === 0 && <label className="mb-1.5 block text-xs font-semibold text-slate-400 uppercase tracking-wide">Amount</label>}
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-medium">$</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={item.amount}
+                            onChange={(event) => updateFeeItem(index, 'amount', event.target.value)}
+                            placeholder="0"
+                            className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-7 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
+                          />
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={() => removeFeeItem(index)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-500"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-500"
                         aria-label="Remove fee item"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   ))}
                 </div>
 
                 {/* Total Row */}
-                <div className="mt-3 flex items-center justify-end gap-3">
-                  <span className="text-sm font-medium text-slate-500">Total</span>
-                  <div className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-bold text-white shadow-sm">
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 p-4 border border-slate-100 shadow-inner">
+                  <span className="text-sm font-semibold text-slate-600">Total Configured Amount</span>
+                  <div className="text-xl font-extrabold text-blue-600">
                     {formatCurrency(feeItemTotal)}
                   </div>
                 </div>
               </div>
 
               {/* Form Actions */}
-              <div className="mt-4 flex items-center justify-end gap-3">
+              <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
                 {editingFeeId ? (
                   <Button
                     type="button"
@@ -728,11 +728,11 @@ export default function Finances() {
                       setFeeForm((current) => ({ ...current, amount: '', description: 'School Fees', items: [createEmptyFeeItem()] }));
                     }}
                   >
-                    Cancel
+                    Cancel Edit
                   </Button>
                 ) : null}
                 <Button type="submit" loading={savingFee}>
-                  {editingFeeId ? 'Update Fee' : 'Save Fee Structure'}
+                  {editingFeeId ? 'Update Fee Structure' : 'Save Fee Structure'}
                 </Button>
               </div>
             </form>
@@ -740,14 +740,14 @@ export default function Finances() {
 
           {/* Record Payment Form */}
           {activeFinanceTab === 'payments' ? (
-            <form onSubmit={handleRecordPayment} className="rounded-2xl border border-slate-200 bg-slate-50/40 p-5">
-              <div className="mb-5">
+            <form onSubmit={handleRecordPayment} className="space-y-6">
+              <div>
                 <h2 className="text-base font-heading font-extrabold text-slate-900">💳 Record Payment</h2>
                 <p className="mt-0.5 text-sm text-slate-500">Post a payment against a student for the active session and term.</p>
               </div>
-              <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                 {/* Student Search */}
-                <div className="relative mb-1">
+                <div className="relative">
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">Student</label>
                   <input
                     type="text"
@@ -757,10 +757,10 @@ export default function Finances() {
                       setPaymentForm((current) => ({ ...current, student: '' }));
                     }}
                     placeholder="Type student name or ID…"
-                    className="flex h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
+                    className="flex h-10 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
                   />
                   {selectedPaymentStudent ? (
-                    <p className="mt-1 flex items-center gap-1 text-xs font-medium text-emerald-600">
+                    <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-emerald-600">
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
                       {selectedPaymentStudent.firstName} {selectedPaymentStudent.lastName} · {selectedPaymentStudent.class?.name || 'No class'}
                     </p>
@@ -810,7 +810,7 @@ export default function Finances() {
                 </Select>
                 <Textarea label="Notes" className="sm:col-span-2" value={paymentForm.notes} onChange={(event) => setPaymentForm((current) => ({ ...current, notes: event.target.value }))} />
               </div>
-              <div className="mt-4 flex justify-end">
+              <div className="flex justify-end border-t border-slate-100 pt-4 mt-4">
                 <Button type="submit" loading={savingPayment}>Record Payment</Button>
               </div>
             </form>
@@ -837,7 +837,7 @@ export default function Finances() {
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-bold uppercase tracking-wider text-slate-400">
                 <th className="px-6 py-3.5">Class</th>
                 <th className="px-6 py-3.5">Session</th>
                 <th className="px-6 py-3.5">Term</th>
@@ -855,7 +855,7 @@ export default function Finances() {
 
                 return (
                   <Fragment key={fee._id}>
-                    <tr className="group transition-colors hover:bg-slate-50/70">
+                    <tr className="group transition-colors hover:bg-slate-50/50">
                       <td className="px-6 py-4">
                         <span className="font-semibold text-slate-900">{fee.class?.name || 'Class'}</span>
                       </td>
@@ -867,10 +867,10 @@ export default function Finances() {
                         <button
                           type="button"
                           onClick={() => toggleFeeBreakdown(fee._id)}
-                          className="flex min-w-52 max-w-sm items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs transition hover:border-blue-300 hover:bg-blue-50"
+                          className="flex min-w-[240px] max-w-sm items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left text-xs transition hover:border-blue-300 hover:bg-blue-50/50"
                         >
-                          <span className="min-w-0 flex-1 truncate font-medium text-slate-600">
-                            {visibleItems.map((item) => `${item.name} ${formatCurrency(item.amount)}`).join(' · ')}
+                          <span className="min-w-0 flex-1 truncate font-semibold text-slate-600">
+                            {visibleItems.map((item) => `${item.name} (${formatCurrency(item.amount)})`).join(' · ')}
                             {hiddenItemCount > 0 ? ` · +${hiddenItemCount} more` : ''}
                           </span>
                           <ChevronDown
@@ -885,28 +885,28 @@ export default function Finances() {
                       <td className="px-6 py-4">
                         <button
                           onClick={() => startEditFee(fee)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600 transition hover:bg-blue-100 hover:text-blue-700"
+                          className="inline-flex items-center gap-1 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-600 transition hover:bg-blue-100 hover:text-blue-700"
                         >
                           <Pencil size={12} /> Edit
                         </button>
                       </td>
                     </tr>
                     {isExpanded ? (
-                      <tr className="bg-slate-50/60">
-                        <td colSpan="6" className="px-6 py-4">
-                          <div className="ml-auto max-w-md rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Fee Breakdown</p>
+                      <tr className="bg-slate-50/40">
+                        <td colSpan="6" className="px-6 py-3.5">
+                          <div className="ml-auto max-w-md rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+                            <p className="mb-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Detailed Fee Items</p>
                             <div className="space-y-2">
                               {feeItems.map((item, index) => (
-                                <div key={`${fee._id}-detail-${index}`} className="flex items-center justify-between gap-4 text-sm">
-                                  <span className="text-slate-600">{item.name}</span>
+                                <div key={`${fee._id}-detail-${index}`} className="flex items-center justify-between gap-4 text-xs">
+                                  <span className="text-slate-600 font-medium">{item.name}</span>
                                   <span className="font-semibold text-slate-900">{formatCurrency(item.amount)}</span>
                                 </div>
                               ))}
                             </div>
-                            <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                              <span className="text-sm font-bold text-slate-900">Total</span>
-                              <span className="text-base font-extrabold text-blue-600">{formatCurrency(fee.amount)}</span>
+                            <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2.5">
+                              <span className="text-xs font-bold text-slate-800">Total Sum</span>
+                              <span className="text-sm font-extrabold text-blue-600">{formatCurrency(fee.amount)}</span>
                             </div>
                           </div>
                         </td>
@@ -937,7 +937,7 @@ export default function Finances() {
             <p className="mt-0.5 text-xs text-slate-500">{outstanding.length} student{outstanding.length !== 1 ? 's' : ''} with unpaid fees</p>
           </div>
           {totalOutstanding > 0 && (
-            <div className="rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-700 ring-1 ring-amber-200">
+            <div className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-200">
               {formatCurrency(totalOutstanding)} total
             </div>
           )}
@@ -945,7 +945,7 @@ export default function Finances() {
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-bold uppercase tracking-wider text-slate-400">
                 <th className="px-6 py-3.5">Student</th>
                 <th className="px-6 py-3.5">Class</th>
                 <th className="px-6 py-3.5">Paid</th>
@@ -954,17 +954,17 @@ export default function Finances() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {outstanding.length > 0 ? outstanding.slice(0, 12).map((row, index) => (
-                <tr key={`${row.student?._id || index}-${row.class}`} className="transition-colors hover:bg-slate-50/70">
+                <tr key={`${row.student?._id || index}-${row.class}`} className="transition-colors hover:bg-slate-50/50">
                   <td className="px-6 py-4">
                     <p className="font-semibold text-slate-900">{row.student?.firstName} {row.student?.lastName}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">{row.student?.studentId}</p>
+                    <p className="mt-0.5 text-xs text-slate-400 font-mono">{row.student?.studentId}</p>
                   </td>
                   <td className="px-6 py-4">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{row.class}</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">{row.class}</span>
                   </td>
-                  <td className="px-6 py-4 font-medium text-emerald-700">{formatCurrency(row.totalPaid)}</td>
+                  <td className="px-6 py-4 font-semibold text-emerald-600">{formatCurrency(row.totalPaid)}</td>
                   <td className="px-6 py-4">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-700 ring-1 ring-amber-200">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-200">
                       <AlertCircle size={13} />
                       {formatCurrency(row.outstanding)}
                     </span>
@@ -998,7 +998,7 @@ export default function Finances() {
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-bold uppercase tracking-wider text-slate-400">
                 <th className="px-6 py-3.5">Student</th>
                 <th className="px-6 py-3.5">Session</th>
                 <th className="px-6 py-3.5">Class</th>
@@ -1010,14 +1010,14 @@ export default function Finances() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {payments.length > 0 ? payments.slice(0, 12).map((payment) => (
-                <tr key={payment._id} className="group transition-colors hover:bg-slate-50/70">
+                <tr key={payment._id} className="group transition-colors hover:bg-slate-50/50">
                   <td className="px-6 py-4">
                     <p className="font-semibold text-slate-900">{payment.student?.firstName} {payment.student?.lastName}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">{payment.student?.studentId}</p>
+                    <p className="mt-0.5 text-xs text-slate-400 font-mono">{payment.student?.studentId}</p>
                   </td>
                   <td className="px-6 py-4 text-slate-500">{payment.session?.name || payment.term}</td>
                   <td className="px-6 py-4">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
                       {payment.student?.class?.name || 'No class'}
                     </span>
                   </td>
@@ -1034,23 +1034,23 @@ export default function Finances() {
                     )}
                   </td>
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => downloadReceipt(payment)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                       >
                         <Download size={12} /> Download
                       </button>
                       <button
                         onClick={() => printReceipt(payment)}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-50"
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-50"
                       >
                         Print
                       </button>
                       {payment.status !== 'reversed' && isAdmin && (
                         <button
                           onClick={() => handleReversePayment(payment._id)}
-                          className="rounded-lg border border-red-100 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-100"
+                          className="rounded-lg border border-red-100 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-100"
                         >
                           Reverse
                         </button>
