@@ -136,49 +136,76 @@ exports.createStudent = async (req, res, next) => {
       select: { subdomain: true },
     });
 
-    const { student, temporaryPassword } = await prisma.$transaction(async (tx) => {
-      const studentId = await generateStudentId(schoolId);
-      const created = await tx.student.create({
-        data: {
-          schoolId,
-          studentId,
-          firstName: req.body.firstName,
-          lastName: req.body.lastName,
-          middleName: req.body.middleName || '',
-          dateOfBirth: req.body.dateOfBirth ? new Date(req.body.dateOfBirth) : null,
-          gender: String(req.body.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE',
-          classId: req.body.class,
-          admissionDate: req.body.admissionDate ? new Date(req.body.admissionDate) : undefined,
-          status: req.body.status || 'active',
-          parentName: req.body.parentName || '',
-          parentPhone: req.body.parentPhone || '',
-          parentEmail: req.body.parentEmail || '',
-          parentAddress: req.body.parentAddress || '',
-          photo: req.body.photo || null,
-        },
-        include: studentInclude,
-      });
+ const MAX_ID_ATTEMPTS = 5;
+    let lastError = null;
+    let result = null;
 
-      const generatedPassword = generateTemporaryPassword(studentId);
-      await createStudentPortalAccount(tx, {
-        schoolId,
-        schoolSubdomain: school?.subdomain,
-        student: created,
-        temporaryPassword: generatedPassword,
-      });
+    for (let attempt = 0; attempt < MAX_ID_ATTEMPTS && !result; attempt += 1) {
+      try {
+        result = await prisma.$transaction(async (tx) => {
+          const studentId = await generateStudentId(schoolId, tx);
+          const created = await tx.student.create({
+            data: {
+              schoolId,
+              studentId,
+              firstName: req.body.firstName,
+              lastName: req.body.lastName,
+              middleName: req.body.middleName || '',
+              dateOfBirth: req.body.dateOfBirth ? new Date(req.body.dateOfBirth) : null,
+              gender: String(req.body.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE',
+              classId: req.body.class,
+              admissionDate: req.body.admissionDate ? new Date(req.body.admissionDate) : undefined,
+              status: req.body.status || 'active',
+              parentName: req.body.parentName || '',
+              parentPhone: req.body.parentPhone || '',
+              parentEmail: req.body.parentEmail || '',
+              parentAddress: req.body.parentAddress || '',
+              photo: req.body.photo || null,
+            },
+            include: studentInclude,
+          });
 
-      await tx.school.update({
-        where: { id: schoolId },
-        data: { totalStudents: { increment: 1 } },
-      });
+          const generatedPassword = generateTemporaryPassword(studentId);
+          await createStudentPortalAccount(tx, {
+            schoolId,
+            schoolSubdomain: school?.subdomain,
+            student: created,
+            temporaryPassword: generatedPassword,
+          });
 
-      const hydratedStudent = await tx.student.findUnique({
-        where: { id: created.id },
-        include: studentInclude,
-      });
+          await tx.school.update({
+            where: { id: schoolId },
+            data: { totalStudents: { increment: 1 } },
+          });
 
-      return { student: hydratedStudent, temporaryPassword: generatedPassword };
-    });
+          const hydratedStudent = await tx.student.findUnique({
+            where: { id: created.id },
+            include: studentInclude,
+          });
+
+          return { student: hydratedStudent, temporaryPassword: generatedPassword };
+        });
+      } catch (err) {
+        lastError = err;
+        // P2002 = unique constraint violation (schoolId_studentId). Retry with a fresh ID.
+        const isStudentIdConflict =
+          err.code === 'P2002' &&
+          (Array.isArray(err.meta?.target)
+            ? err.meta.target.includes('studentId')
+            : String(err.meta?.target || '').includes('studentId'));
+
+        if (!isStudentIdConflict) {
+          throw err;
+        }
+        // loop again to retry with a new ID
+      }
+    }
+
+    if (!result) {
+      throw lastError || new Error('Unable to generate a unique student ID after multiple attempts');
+    }
+
+    const { student, temporaryPassword } = result;
 
     await createAuditLog(req, 'CREATE_STUDENT', {
       studentId: student.id,
@@ -444,22 +471,42 @@ exports.bulkImport = async (req, res, next) => {
           continue;
         }
 
-        const student = await prisma.student.create({
-          data: {
-            schoolId,
-            classId,
-            studentId: await generateStudentId(schoolId),
-            firstName: row.firstName,
-            lastName: row.lastName,
-            middleName: row.middleName || '',
-            gender: String(row.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE',
-            dateOfBirth: row.dateOfBirth ? new Date(row.dateOfBirth) : null,
-            parentName: row.parentName || '',
-            parentPhone: row.parentPhone || '',
-            parentEmail: row.parentEmail || '',
-            parentAddress: row.parentAddress || '',
-          },
-        });
+       let student = null;
+        let bulkAttempts = 0;
+        let bulkLastError = null;
+
+        while (!student && bulkAttempts < 5) {
+          bulkAttempts += 1;
+          try {
+            student = await prisma.student.create({
+              data: {
+                schoolId,
+                classId,
+                studentId: await generateStudentId(schoolId),
+                firstName: row.firstName,
+                lastName: row.lastName,
+                middleName: row.middleName || '',
+                gender: String(row.gender).toLowerCase() === 'female' ? 'FEMALE' : 'MALE',
+                dateOfBirth: row.dateOfBirth ? new Date(row.dateOfBirth) : null,
+                parentName: row.parentName || '',
+                parentPhone: row.parentPhone || '',
+                parentEmail: row.parentEmail || '',
+                parentAddress: row.parentAddress || '',
+              },
+            });
+          } catch (bulkErr) {
+            bulkLastError = bulkErr;
+            const isConflict =
+              bulkErr.code === 'P2002' &&
+              (Array.isArray(bulkErr.meta?.target)
+                ? bulkErr.meta.target.includes('studentId')
+                : String(bulkErr.meta?.target || '').includes('studentId'));
+            if (!isConflict) throw bulkErr;
+          }
+        }
+
+        if (!student) throw bulkLastError || new Error('Could not generate a unique student ID');
+        importedStudents.push(student);
         importedStudents.push(student);
       } catch (error) {
         errors.push({ row, error: error.message });

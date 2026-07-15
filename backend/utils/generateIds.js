@@ -1,7 +1,13 @@
 const prisma = require('../db/prisma');
 
-const generateStudentId = async (schoolId) => {
-  const school = await prisma.school.findUnique({
+/**
+ * Generate the next sequential student ID for a school.
+ * @param {string} schoolId
+ * @param {import('@prisma/client').PrismaClient | import('@prisma/client').Prisma.TransactionClient} client
+ *   Optional Prisma client/transaction to run the reads against. Defaults to the global client.
+ */
+const generateStudentId = async (schoolId, client = prisma) => {
+  const school = await client.school.findUnique({
     where: { id: schoolId },
     select: { subdomain: true, currentSessionId: true },
   });
@@ -10,7 +16,7 @@ const generateStudentId = async (schoolId) => {
 
   let yearSuffix = new Date().getFullYear().toString().slice(-2);
   if (school?.currentSessionId) {
-    const session = await prisma.session.findUnique({
+    const session = await client.session.findUnique({
       where: { id: school.currentSessionId },
       select: { name: true },
     });
@@ -24,25 +30,29 @@ const generateStudentId = async (schoolId) => {
 
   const prefix = `${schoolPrefix}${yearSuffix}`;
 
-  const lastStudent = await prisma.student.findFirst({
+  // Pull all studentIds with this prefix and derive the max numeric suffix.
+  // (More robust than orderBy createdAt: createdAt order can drift from
+  // sequence order after bulk imports, deletions, or out-of-order inserts.)
+  const existingStudents = await client.student.findMany({
     where: {
       schoolId,
       studentId: {
         startsWith: prefix,
       },
     },
-    orderBy: { createdAt: 'desc' },
     select: { studentId: true },
   });
 
-  let nextNum = 1;
-  if (lastStudent?.studentId) {
-    const seqPart = lastStudent.studentId.slice(-4);
+  let maxNum = 0;
+  for (const item of existingStudents) {
+    const seqPart = item.studentId?.slice(-4);
     const numPart = parseInt(seqPart, 10);
-    nextNum = Number.isFinite(numPart) ? numPart + 1 : 1;
+    if (Number.isFinite(numPart) && numPart > maxNum) {
+      maxNum = numPart;
+    }
   }
 
-  return `${prefix}${String(nextNum).padStart(4, '0')}`;
+  return `${prefix}${String(maxNum + 1).padStart(4, '0')}`;
 };
 
 const generateReceiptNumber = async (schoolId) => {
