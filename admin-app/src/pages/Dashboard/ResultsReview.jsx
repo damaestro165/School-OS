@@ -190,7 +190,7 @@ function TeacherScoreSheets() {
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-heading font-extrabold text-slate-900">Score Sheets & Results</h1>
+          <h1 className="text-3xl font-heading font-extrabold text-slate-900">Score Sheets</h1>
           <p className="mt-1 text-base text-slate-500">Enter scores for your assigned subject and class.</p>
         </div>
         <Button icon={Save} loading={bulkSaving} onClick={saveAllScores}>Save All Scores</Button>

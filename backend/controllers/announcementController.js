@@ -74,7 +74,11 @@ exports.deleteAnnouncement = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
     const announcement = await prisma.announcement.findFirst({
-      where: { id: req.params.id, schoolId },
+      where: {
+        id: req.params.id,
+        schoolId,
+        ...(req.user.role === 'teacher' ? { publishedById: req.user.id } : {}),
+      },
       select: { id: true },
     });
 

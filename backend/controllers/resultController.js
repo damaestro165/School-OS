@@ -10,6 +10,8 @@ const {
   toTermEnum,
 } = require('../utils/prismaAdapters');
 
+const { createNotification } = require('../utils/notification');
+
 const resultInclude = {
   student: true,
   session: {
@@ -136,6 +138,22 @@ exports.createOrUpdateResult = async (req, res, next) => {
       });
     });
 
+    // Notify admins if a teacher entered the results
+    if (req.user.role === 'teacher') {
+      const admins = await prisma.user.findMany({
+        where: { schoolId, role: 'ADMIN', isActive: true },
+        select: { id: true },
+      });
+      for (const admin of admins) {
+        await createNotification(
+          schoolId,
+          admin.id,
+          'Results Submitted',
+          `Teacher ${req.user.firstName} ${req.user.lastName} submitted results for ${result.student.firstName} ${result.student.lastName} (${result.class.name}).`
+        );
+      }
+    }
+
     res.status(200).json({ success: true, data: serializeResult(result), message: 'Results saved successfully' });
   } catch (err) { next(err); }
 };
@@ -158,6 +176,27 @@ exports.approveResult = async (req, res, next) => {
       include: resultInclude,
     });
 
+    // Notify teacher(s) who entered the score
+    const uniqueEnteredByIds = Array.from(new Set(result.scores.map(s => s.enteredById).filter(Boolean)));
+    for (const teacherId of uniqueEnteredByIds) {
+      await createNotification(
+        schoolId,
+        teacherId,
+        'Results Approved',
+        `Results for ${result.student.firstName} ${result.student.lastName} (${result.class.name}) have been approved.`
+      );
+    }
+
+    // Notify the student user account if linked
+    if (result.student?.userAccountId) {
+      await createNotification(
+        schoolId,
+        result.student.userAccountId,
+        'Results Released',
+        `Your result card for ${result.term} has been approved and released.`
+      );
+    }
+
     res.status(200).json({ success: true, data: serializeResult(result), message: 'Result approved' });
   } catch (err) { next(err); }
 };
@@ -179,6 +218,26 @@ exports.bulkApproveResults = async (req, res, next) => {
         reviewStatus: toResultReviewStatusEnum('approved'),
       },
     });
+
+    // Notify teachers whose results were bulk-approved
+    const approvedResults = await prisma.result.findMany({
+      where: { id: { in: resultIds }, schoolId },
+      include: { student: true, class: true, scores: { select: { enteredById: true } } },
+    });
+    const seenTeachers = new Set();
+    for (const r of approvedResults) {
+      for (const score of r.scores) {
+        if (score.enteredById && !seenTeachers.has(score.enteredById)) {
+          seenTeachers.add(score.enteredById);
+          await createNotification(
+            schoolId,
+            score.enteredById,
+            'Results Approved',
+            `${response.count} result(s) you submitted have been approved.`
+          );
+        }
+      }
+    }
 
     res.status(200).json({
       success: true,
@@ -209,6 +268,17 @@ exports.requestResultRevision = async (req, res, next) => {
       where: { id: req.params.id, schoolId },
       include: resultInclude,
     });
+
+    // Notify teachers who entered scores for this result
+    const uniqueTeacherIds = Array.from(new Set(result.scores.map(s => s.enteredById).filter(Boolean)));
+    for (const teacherId of uniqueTeacherIds) {
+      await createNotification(
+        schoolId,
+        teacherId,
+        'Result Revision Requested',
+        `Admin has requested a revision for ${result.student.firstName} ${result.student.lastName}'s result (${result.class.name}).${reviewNote ? ` Note: ${reviewNote}` : ''}`
+      );
+    }
 
     res.status(200).json({ success: true, data: serializeResult(result), message: 'Revision requested successfully' });
   } catch (err) { next(err); }

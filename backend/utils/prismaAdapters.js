@@ -191,6 +191,7 @@ const serializeClass = (cls) => {
     capacity: cls.capacity,
     isActive: cls.isActive,
     classTeacher: cls.classTeacher ? serializeUserLite(cls.classTeacher) : null,
+    subjects: Array.isArray(cls.subjectAllocations) ? cls.subjectAllocations.map(sa => sa.subjectId) : [],
     createdAt: cls.createdAt,
     updatedAt: cls.updatedAt,
   };

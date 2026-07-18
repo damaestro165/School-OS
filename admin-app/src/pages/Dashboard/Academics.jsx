@@ -145,6 +145,10 @@ export default function Academics() {
   const [customClass, setCustomClass] = useState({ name: '', level: 'Primary' });
   const [newSubject, setNewSubject] = useState({ name: '', code: '' });
   const [activeSection, setActiveSection] = useState('sessions');
+  const [timetableDraft, setTimetableDraft] = useState({ classId: '', day: 'Monday', time: '', subject: '', teacherId: '', status: 'draft' });
+  const [timetableEntries, setTimetableEntries] = useState([]);
+  const [subjectAllocation, setSubjectAllocation] = useState({});
+  const [allocatingClass, setAllocatingClass] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const loadSettings = async () => {
@@ -156,6 +160,21 @@ export default function Academics() {
       ]);
       setSettingsData(res.data || { school: null, sessions: [], classes: [], subjects: [] });
       setStaffOptions(staffRes.data || []);
+      
+      const allocations = {};
+      if (res.data?.classes) {
+        res.data.classes.forEach((c) => {
+          allocations[c._id] = c.subjects || [];
+        });
+      }
+      setSubjectAllocation(allocations);
+
+      setTimetableDraft((current) => ({
+        ...current,
+        classId: current.classId || res.data?.classes?.[0]?._id || '',
+        subject: current.subject || res.data?.subjects?.[0]?.name || '',
+        teacherId: current.teacherId || (staffRes.data || []).find((staff) => staff.role === 'teacher')?._id || '',
+      }));
       if (res.data?.school) updateSchool(res.data.school);
     } catch (err) {
       console.error('Failed to load academic settings', err);
@@ -172,6 +191,17 @@ export default function Academics() {
   useEffect(() => {
     loadSettings();
   }, []);
+
+  useEffect(() => {
+    if (!timetableDraft.classId) return;
+    settingsService.getTimetable({ classId: timetableDraft.classId })
+      .then((res) => {
+        setTimetableEntries(res.data || []);
+      })
+      .catch((err) => {
+        console.error('Failed to load timetable entries:', err);
+      });
+  }, [timetableDraft.classId]);
 
   const sessions = settingsData.sessions || [];
   const school = settingsData.school || null;
@@ -417,6 +447,55 @@ export default function Academics() {
     }
   };
 
+  const toggleSubjectAllocation = (classId, subjectId) => {
+    setSubjectAllocation((current) => {
+      const selected = new Set(current[classId] || []);
+      if (selected.has(subjectId)) selected.delete(subjectId);
+      else selected.add(subjectId);
+      return { ...current, [classId]: Array.from(selected) };
+    });
+  };
+
+  const handleSaveDraft = async () => {
+    try {
+      await settingsService.saveTimetableEntry({
+        classId: timetableDraft.classId,
+        day: timetableDraft.day,
+        time: timetableDraft.time,
+        subject: timetableDraft.subject,
+        teacherId: timetableDraft.teacherId,
+        status: 'draft',
+      });
+      const res = await settingsService.getTimetable({ classId: timetableDraft.classId });
+      setTimetableEntries(res.data || []);
+      toast({ variant: 'success', title: 'Draft saved', description: 'Timetable draft is ready for review.' });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Save failed', description: err.response?.data?.error || 'Failed to save timetable draft.' });
+    }
+  };
+
+  const handleApproveTimetable = async () => {
+    try {
+      await settingsService.approveTimetable(timetableDraft.classId);
+      const res = await settingsService.getTimetable({ classId: timetableDraft.classId });
+      setTimetableEntries(res.data || []);
+      toast({ variant: 'success', title: 'Timetable approved', description: 'Approved timetable entries can now be shown on teacher, student, and class profiles.' });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Approval failed', description: err.response?.data?.error || 'Failed to approve timetable.' });
+    }
+  };
+
+  const handleDeleteEntry = async (id) => {
+    try {
+      await settingsService.deleteTimetableEntry(id);
+      const res = await settingsService.getTimetable({ classId: timetableDraft.classId });
+      setTimetableEntries(res.data || []);
+      toast({ variant: 'success', title: 'Lesson removed', description: 'The lesson has been removed from the timetable.' });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Delete failed', description: err.response?.data?.error || 'Failed to delete lesson.' });
+    }
+  };
+
   if (loading) {
     return <PageLoader label="Loading academic sessions..." />;
   }
@@ -439,7 +518,9 @@ export default function Academics() {
 
       <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         {[
-          { id: 'sessions', label: 'Session and Terms' },
+          { id: 'sessions', label: 'Sessions' },
+          { id: 'terms', label: 'Terms' },
+          { id: 'timetable', label: 'Timetable' },
           { id: 'classes', label: 'Classes' },
           { id: 'subjects', label: 'Subjects' },
         ].map((section) => (
@@ -455,8 +536,8 @@ export default function Academics() {
       </div>
 
       <div className={activeSection === 'sessions' ? 'grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,2fr)_420px]' : 'grid grid-cols-1 gap-8'}>
-        <div className={`${activeSection === 'sessions' ? 'space-y-8' : 'hidden'}`}>
-          <section className="rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm">
+        <div className={`${activeSection === 'sessions' || activeSection === 'terms' ? 'space-y-8' : 'hidden'}`}>
+          <section className={`${activeSection === 'terms' ? 'hidden' : ''} rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm`}>
             {activeSession ? (
               <>
                 <div className="mb-6 flex items-start justify-between gap-6">
@@ -508,7 +589,7 @@ export default function Academics() {
             )}
           </section>
 
-          <section>
+          <section className={activeSection === 'sessions' || activeSection === 'terms' ? '' : 'hidden'}>
             <div className="mb-5 flex items-center gap-3">
               <Sparkles size={18} className="text-slate-400" />
               <h2 className="text-2xl font-bold text-slate-900">Term Management</h2>
@@ -553,7 +634,7 @@ export default function Academics() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm">
+          <section className={`${activeSection === 'terms' ? 'hidden' : ''} overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm`}>
             <div className="flex items-center justify-between border-b border-slate-200 px-8 py-6">
               <h2 className="text-2xl font-bold text-slate-900">All Academic Sessions</h2>
               <div className="flex gap-4 text-slate-400">
@@ -607,6 +688,84 @@ export default function Academics() {
         </div>
 
         <div className={activeSection === 'sessions' ? 'space-y-8' : 'space-y-8'}>
+          <section className={`${activeSection === 'timetable' ? '' : 'hidden'} rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm`}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">Timetable</h2>
+                <p className="mt-1 text-sm text-slate-500">Create, edit, approve, and publish teaching schedule drafts for classes and teachers.</p>
+              </div>
+              <span className="rounded-full bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-700">Admin approval required</span>
+            </div>
+
+            <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">Class</label>
+                <select value={timetableDraft.classId} onChange={(e) => setTimetableDraft((current) => ({ ...current, classId: e.target.value }))} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                  {settingsData.classes.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">Day</label>
+                <select value={timetableDraft.day} onChange={(e) => setTimetableDraft((current) => ({ ...current, day: e.target.value }))} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                  {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((day) => <option key={day} value={day}>{day}</option>)}
+                </select>
+              </div>
+              <Input label="Time" value={timetableDraft.time} onChange={(e) => setTimetableDraft((current) => ({ ...current, time: e.target.value }))} placeholder="08:00 - 08:40" />
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">Subject</label>
+                <select value={timetableDraft.subject} onChange={(e) => setTimetableDraft((current) => ({ ...current, subject: e.target.value }))} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                  {settingsData.subjects.map((item) => <option key={item._id} value={item.name}>{item.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">Teacher</label>
+                <select value={timetableDraft.teacherId} onChange={(e) => setTimetableDraft((current) => ({ ...current, teacherId: e.target.value }))} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                  {staffOptions.filter((staff) => staff.role === 'teacher').map((staff) => <option key={staff._id} value={staff._id}>{staff.firstName} {staff.lastName}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap justify-end gap-3">
+              <Button variant="outline" onClick={handleSaveDraft}>Save Draft</Button>
+              <Button onClick={handleApproveTimetable}>Approve Timetable</Button>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-5">
+              {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((day) => {
+                const dayEntries = timetableEntries.filter((e) => e.day === day);
+                const hasDraftPreview = timetableDraft.day === day && timetableDraft.time && timetableDraft.subject && !dayEntries.some(e => e.time === timetableDraft.time);
+
+                return (
+                  <div key={day} className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <h3 className="border-b border-slate-200 pb-2 text-center text-sm font-bold text-slate-800">{day}</h3>
+                    {dayEntries.map((entry) => (
+                      <div key={entry.id} className="relative rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-sm">
+                        <p className="font-bold text-slate-900">{entry.subject?.name || 'Subject'}</p>
+                        <p className="mt-1 text-xs text-slate-500">{entry.time}</p>
+                        <p className="mt-1 text-xs text-slate-400">{entry.teacher ? `${entry.teacher.firstName} ${entry.teacher.lastName}`.trim() : ''}</p>
+                        <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${entry.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}>
+                          {entry.status === 'approved' ? 'Approved' : 'Draft'}
+                        </span>
+                        <button type="button" onClick={() => handleDeleteEntry(entry.id)} className="absolute right-2 top-2 rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Delete lesson">
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                    {hasDraftPreview && (
+                      <div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/50 p-3 text-sm shadow-sm opacity-70">
+                        <p className="font-bold text-blue-900">{timetableDraft.subject || 'Subject'}</p>
+                        <p className="mt-1 text-xs text-blue-700">{timetableDraft.time} (Preview)</p>
+                        <p className="mt-1 text-xs text-blue-600">Draft</p>
+                      </div>
+                    )}
+                    {!dayEntries.length && !hasDraftPreview && (
+                      <p className="py-6 text-center text-xs text-slate-400">No lessons</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
           <section className={`${activeSection === 'sessions' ? 'hidden' : ''} rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm`}>
             <h2 className="text-2xl font-bold text-slate-900">{activeSection === 'classes' ? 'Classes' : activeSection === 'subjects' ? 'Subjects' : 'Academic Structure'}</h2>
             <p className="mt-1 text-sm text-slate-500">Create classes and subjects here, then assign them to teachers from Staff Management.</p>
@@ -646,7 +805,7 @@ export default function Academics() {
                 </form>
                 <div className="mt-4 space-y-2">
                   {settingsData.classes.map((item) => (
-                    <div key={item._id} className="grid gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm md:grid-cols-[1fr_160px_220px_auto] md:items-center">
+                    <div key={item._id} className="grid gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm md:grid-cols-[1fr_120px_200px_160px_auto] md:items-center">
                       <span className="font-medium text-slate-800">{item.name}</span>
                       <span className="text-slate-500">{item.level}</span>
                       <select value={item.classTeacher?._id || ''} onChange={(e) => handleAssignClassTeacher(item._id, e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
@@ -655,6 +814,9 @@ export default function Academics() {
                           <option key={staff._id} value={staff._id}>{staff.firstName} {staff.lastName}</option>
                         ))}
                       </select>
+                      <button type="button" onClick={() => setAllocatingClass(item)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        Subjects ({(subjectAllocation[item._id] || []).length})
+                      </button>
                       <button type="button" onClick={() => requestDelete('class', item)} className="justify-self-start rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 md:justify-self-end" title="Remove class">
                         <Trash2 size={15} />
                       </button>
@@ -792,6 +954,77 @@ export default function Academics() {
         loading={savingStructure}
         confirmValue={deleteTarget?.type === 'class' ? deleteTarget.name : undefined}
       />
+
+      {allocatingClass && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Assign Subjects</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Select subjects offered in <span className="font-semibold text-slate-800">{allocatingClass.name}</span>
+                </p>
+              </div>
+              <button onClick={() => setAllocatingClass(null)} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100">Close</button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {settingsData.subjects.map((subject) => {
+                const selected = (subjectAllocation[allocatingClass._id] || []).includes(subject._id);
+                return (
+                  <button
+                    key={subject._id}
+                    type="button"
+                    onClick={() => toggleSubjectAllocation(allocatingClass._id, subject._id)}
+                    className={`rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+                      selected
+                        ? 'border-blue-500 bg-blue-50 text-blue-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-200 hover:bg-blue-50'
+                    }`}
+                  >
+                    <span className="block truncate">{subject.name}</span>
+                    {subject.code && <span className="mt-0.5 block text-xs opacity-60">{subject.code}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4">
+              <span className="text-sm text-slate-500">
+                {(subjectAllocation[allocatingClass._id] || []).length} subject(s) selected
+              </span>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setAllocatingClass(null)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await settingsService.allocateClassSubjects(
+                        allocatingClass._id,
+                        subjectAllocation[allocatingClass._id] || []
+                      );
+                      await loadSettings();
+                      setAllocatingClass(null);
+                      toast({ variant: 'success', title: 'Subjects saved', description: `Subject allocation for ${allocatingClass.name} has been updated.` });
+                    } catch (err) {
+                      toast({ variant: 'destructive', title: 'Save failed', description: err.response?.data?.error || 'Could not save subject allocations.' });
+                    }
+                  }}
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  Save Allocation
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

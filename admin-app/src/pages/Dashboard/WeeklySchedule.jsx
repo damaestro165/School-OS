@@ -1,22 +1,48 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Clock } from 'lucide-react';
+import { Calendar, Clock, Send } from 'lucide-react';
 import { portalService } from '../../services';
+import Button from '../../components/common/Button';
+import { toast } from '../../hooks/use-toast';
+import useAuthStore from '../../store/authStore';
 
 const weekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
 export default function WeeklySchedule() {
+  const role = useAuthStore((state) => state.user?.role);
   const [scheduleData, setScheduleData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [suggestion, setSuggestion] = useState('');
 
   useEffect(() => {
-    portalService.getStudentDashboard()
+    const request = role === 'teacher' ? portalService.getTeacherDashboard() : portalService.getStudentDashboard();
+    request
       .then((res) => setScheduleData(Array.isArray(res.data?.schedule) ? res.data.schedule : []))
       .catch((err) => {
         console.error('Error fetching schedule data:', err);
         setScheduleData([]);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [role]);
+
+  const submitSuggestion = () => {
+    if (!suggestion.trim()) return;
+    portalService.submitTimetableSuggestion(suggestion.trim())
+      .then(() => {
+        toast({
+          variant: 'success',
+          title: 'Timetable suggestion noted',
+          description: 'An administrator will need to approve timetable modifications.',
+        });
+        setSuggestion('');
+      })
+      .catch((err) => {
+        toast({
+          variant: 'destructive',
+          title: 'Failed to submit suggestion',
+          description: err.response?.data?.error || 'Something went wrong.',
+        });
+      });
+  };
 
   if (loading) {
     return (
@@ -34,7 +60,7 @@ export default function WeeklySchedule() {
             Weekly Class Schedule
           </h1>
           <p className="mt-1 text-sm font-medium text-slate-500">
-            Published timetable entries for your assigned class.
+            Published timetable entries for your assigned class or teaching load.
           </p>
         </div>
       </div>
@@ -88,6 +114,22 @@ export default function WeeklySchedule() {
           </div>
         )}
       </div>
+
+      {role === 'teacher' ? (
+        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-heading font-extrabold text-slate-900">Suggest Timetable Edit</h2>
+          <p className="mt-1 text-sm text-slate-500">Suggestions are reviewed by school administration before any timetable change is official.</p>
+          <textarea
+            value={suggestion}
+            onChange={(event) => setSuggestion(event.target.value)}
+            className="mt-4 min-h-[120px] w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-blue-300 focus:bg-white"
+            placeholder="Describe the class, subject, time, and proposed change."
+          />
+          <div className="mt-4 flex justify-end">
+            <Button icon={Send} onClick={submitSuggestion}>Submit Suggestion</Button>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

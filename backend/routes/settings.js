@@ -5,7 +5,7 @@ const { validate } = require('../middleware/validation');
 const { settingsValidators } = require('../validators');
 const {
   getSettings, getDashboardStats, updateSchoolProfile, createClass, createSubject, createDepartment, deleteClass, deleteSubject, deleteDepartment,
-  createSession, updateSession, activateSession, verifyCustomDomain, assignClassTeacher,
+  createSession, updateSession, activateSession, verifyCustomDomain, assignClassTeacher, allocateSubjectsToClass,
 } = require('../controllers/portalController');
 const { getAuditLogs } = require('../controllers/auditController');
 
@@ -19,6 +19,7 @@ router.put('/sessions/:id', protect, authorize('admin'), ...validate(settingsVal
 router.put('/sessions/:id/activate', protect, authorize('admin'), ...validate(settingsValidators.activateSession), activateSession);
 router.post('/classes', protect, authorize('admin'), ...validate(settingsValidators.createClass), createClass);
 router.put('/classes/:id/class-teacher', protect, authorize('admin'), assignClassTeacher);
+router.put('/classes/:classId/subjects', protect, authorize('admin'), allocateSubjectsToClass);
 router.delete('/classes/:id', protect, authorize('admin'), ...validate([settingsValidators.idParam('id', 'Class ID')]), deleteClass);
 router.post('/subjects', protect, authorize('admin'), ...validate(settingsValidators.createSubject), createSubject);
 router.delete('/subjects/:id', protect, authorize('admin'), ...validate([settingsValidators.idParam('id', 'Subject ID')]), deleteSubject);

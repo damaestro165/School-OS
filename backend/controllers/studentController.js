@@ -5,6 +5,7 @@ const { parseStudentExcel, generateStudentTemplate } = require('../utils/excelPa
 const { ensureClassIds } = require('../utils/tenantValidation');
 const { hashPassword, serializeStudent } = require('../utils/prismaAdapters');
 const { createAuditLog } = require('../utils/auditLog');
+const { createNotification } = require('../utils/notification');
 
 const studentInclude = {
   class: {
@@ -213,6 +214,21 @@ exports.createStudent = async (req, res, next) => {
       studentNo: student.studentId,
       name: `${student.firstName} ${student.lastName}`,
     });
+
+    // Notify all admins in the school
+    const admins = await prisma.user.findMany({
+      where: { schoolId, role: 'ADMIN', isActive: true },
+      select: { id: true },
+    });
+    const className = student.class?.name || 'Class';
+    for (const admin of admins) {
+      await createNotification(
+        schoolId,
+        admin.id,
+        'New Student Enrolled',
+        `${student.firstName} ${student.lastName} has been enrolled in ${className}.`
+      );
+    }
 
     res.status(201).json({
       success: true,

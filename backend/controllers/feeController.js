@@ -9,6 +9,7 @@ const {
   toTermLabel,
 } = require('../utils/prismaAdapters');
 const { createAuditLog } = require('../utils/auditLog');
+const { createNotification } = require('../utils/notification');
 
 const feeInclude = {
   class: {
@@ -152,6 +153,48 @@ exports.updateFee = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
+exports.deleteFee = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { id } = req.params;
+
+    const fee = await prisma.fee.findFirst({
+      where: { id, schoolId },
+      include: { class: { select: { name: true } } },
+    });
+
+    if (!fee) return res.status(404).json({ success: false, error: 'Fee structure not found' });
+
+    // Block deletion if any payments exist for this fee's session/term/class
+    const paymentCount = await prisma.payment.count({
+      where: {
+        schoolId,
+        sessionId: fee.sessionId,
+        term: fee.term,
+        student: { classId: fee.classId },
+      },
+    });
+
+    if (paymentCount > 0) {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot delete this fee structure because ${paymentCount} payment(s) have already been recorded against it.`,
+      });
+    }
+
+    await prisma.fee.delete({ where: { id } });
+
+    await createAuditLog(req, 'DELETE_FEE', {
+      feeId: id,
+      class: fee.class?.name,
+      amount: fee.amount,
+      term: fee.term,
+    });
+
+    res.status(200).json({ success: true, message: 'Fee structure deleted successfully' });
+  } catch (err) { next(err); }
+};
+
 exports.recordPayment = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
@@ -174,6 +217,30 @@ exports.recordPayment = async (req, res, next) => {
       },
       include: paymentInclude,
     });
+
+    // Notify all admins in the school
+    const admins = await prisma.user.findMany({
+      where: { schoolId, role: 'ADMIN', isActive: true },
+      select: { id: true },
+    });
+    for (const admin of admins) {
+      await createNotification(
+        schoolId,
+        admin.id,
+        'Payment Recorded',
+        `Payment of $${payment.amount} has been recorded for ${payment.student.firstName} ${payment.student.lastName}.`
+      );
+    }
+
+    // Notify the student user account if linked
+    if (payment.student?.userAccountId) {
+      await createNotification(
+        schoolId,
+        payment.student.userAccountId,
+        'Payment Receipt',
+        `Your payment of $${payment.amount} has been recorded (Receipt No: ${payment.receiptNumber || 'N/A'}).`
+      );
+    }
 
     res.status(201).json({ success: true, data: serializePayment(payment), message: 'Payment recorded successfully' });
   } catch (err) { next(err); }

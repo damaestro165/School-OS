@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, CreditCard, Download, Landmark, Pencil, Plus, ReceiptText, Trash2, TrendingUp, Wallet, AlertCircle } from 'lucide-react';
+import { BarChart2, ChevronDown, CreditCard, Download, Landmark, Pencil, Plus, ReceiptText, Search, Trash2, TrendingUp, Wallet, AlertCircle } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import Input from '../../components/common/Input';
 import { Select, Textarea } from '../../components/common/Input';
@@ -8,6 +8,7 @@ import { Badge } from '../../components/common/Badge';
 import PageLoader from '../../components/common/PageLoader';
 import { toast } from '../../hooks/use-toast';
 import { feeService, settingsService, studentService } from '../../services';
+import { ConfirmModal } from '../../components/common/Modal';
 
 function formatCurrency(value) {
   return `$${Number(value || 0).toLocaleString()}`;
@@ -45,14 +46,28 @@ export default function Finances() {
   const [outstanding, setOutstanding] = useState([]);
   const [filters, setFilters] = useState({ session: '', term: '' });
   const [feeForm, setFeeForm] = useState({ session: '', term: 'First Term', class: '', amount: '', description: 'School Fees', items: [createEmptyFeeItem()] });
-  const [paymentForm, setPaymentForm] = useState({ student: '', session: '', term: 'First Term', amount: '', paymentMethod: 'Cash', notes: '' });
+  const [paymentForm, setPaymentForm] = useState({
+    student: '',
+    session: '',
+    term: 'First Term',
+    amount: '',
+    paymentMethod: 'Cash',
+    paymentDate: new Date().toISOString().slice(0, 10),
+    signature: '',
+    notes: '',
+  });
   const [studentSearch, setStudentSearch] = useState('');
+  const [outstandingFilters, setOutstandingFilters] = useState({ search: '', className: '' });
+  const [paymentFilters, setPaymentFilters] = useState({ search: '', className: '', date: '' });
+  const [analyticsView, setAnalyticsView] = useState('month');
   const [savingFee, setSavingFee] = useState(false);
   const [savingPayment, setSavingPayment] = useState(false);
   const [editingFeeId, setEditingFeeId] = useState('');
   const [activeFinanceTab, setActiveFinanceTab] = useState('fees');
   const [expandedFeeIds, setExpandedFeeIds] = useState([]);
   const [feeFilterNotice, setFeeFilterNotice] = useState('');
+  const [deletingFeeTarget, setDeletingFeeTarget] = useState(null);
+  const [deleteFeeLoading, setDeleteFeeLoading] = useState(false);
   const feeFormRef = useRef(null);
 
   const loadPage = async (activeFilters = filters) => {
@@ -232,6 +247,59 @@ export default function Finances() {
     () => feeForm.items.reduce((sum, item) => sum + Number(item.amount || 0), 0),
     [feeForm.items]
   );
+  const classNames = useMemo(
+    () => Array.from(new Set([
+      ...settingsData.classes.map((item) => item.name),
+      ...outstanding.map((row) => row.class),
+      ...payments.map((payment) => payment.student?.class?.name),
+    ].filter(Boolean))).sort(),
+    [settingsData.classes, outstanding, payments]
+  );
+  const filteredOutstanding = useMemo(() => {
+    const query = outstandingFilters.search.trim().toLowerCase();
+    return outstanding.filter((row) => {
+      const studentName = `${row.student?.firstName || ''} ${row.student?.lastName || ''} ${row.student?.studentId || ''}`.toLowerCase();
+      const matchesSearch = !query || studentName.includes(query);
+      const matchesClass = !outstandingFilters.className || row.class === outstandingFilters.className;
+      return matchesSearch && matchesClass;
+    });
+  }, [outstanding, outstandingFilters]);
+  const filteredPayments = useMemo(() => {
+    const query = paymentFilters.search.trim().toLowerCase();
+    return payments.filter((payment) => {
+      const studentName = `${payment.student?.firstName || ''} ${payment.student?.lastName || ''} ${payment.student?.studentId || ''}`.toLowerCase();
+      const paymentDate = payment.paymentDate ? new Date(payment.paymentDate).toISOString().slice(0, 10) : '';
+      const matchesSearch = !query || studentName.includes(query);
+      const matchesClass = !paymentFilters.className || payment.student?.class?.name === paymentFilters.className;
+      const matchesDate = !paymentFilters.date || paymentDate === paymentFilters.date;
+      return matchesSearch && matchesClass && matchesDate;
+    });
+  }, [payments, paymentFilters]);
+  const analyticsRows = useMemo(() => {
+    const groups = new Map();
+    filteredPayments
+      .filter((payment) => payment.status !== 'reversed')
+      .forEach((payment) => {
+        const date = payment.paymentDate ? new Date(payment.paymentDate) : new Date();
+        const studentName = `${payment.student?.firstName || ''} ${payment.student?.lastName || ''}`.trim() || 'Student';
+        const key = analyticsView === 'class'
+          ? payment.student?.class?.name || 'No class'
+          : analyticsView === 'student'
+            ? studentName
+            : analyticsView === 'term'
+              ? payment.term || 'Term'
+              : date.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+        groups.set(key, (groups.get(key) || 0) + Number(payment.amount || 0));
+      });
+    return Array.from(groups.entries())
+      .map(([label, amount]) => ({ label, amount }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 8);
+  }, [analyticsView, filteredPayments]);
+  const maxAnalyticsAmount = useMemo(
+    () => Math.max(...analyticsRows.map((row) => row.amount), 1),
+    [analyticsRows]
+  );
 
   const updateFeeItem = (index, field, value) => {
     setFeeForm((current) => ({
@@ -333,6 +401,25 @@ export default function Finances() {
     ));
   };
 
+  const handleDeleteFee = async () => {
+    if (!deletingFeeTarget) return;
+    try {
+      setDeleteFeeLoading(true);
+      await feeService.deleteFee(deletingFeeTarget._id);
+      toast({ variant: 'success', title: 'Fee deleted', description: 'The fee structure has been removed.' });
+      setDeletingFeeTarget(null);
+      await refreshWithFilters();
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Cannot delete fee',
+        description: err.response?.data?.error || 'This fee structure could not be deleted.',
+      });
+    } finally {
+      setDeleteFeeLoading(false);
+    }
+  };
+
   const printReceipt = (payment) => {
     const receiptWindow = window.open('', '_blank', 'width=720,height=840');
     if (!receiptWindow) return;
@@ -415,6 +502,57 @@ export default function Finances() {
     downloadBlob(buildReceiptHtml(payment), filename);
   };
 
+  const buildClassFeesInvoiceHtml = (fee) => {
+    const school = settingsData.school || {};
+    const feeItems = getFeeItems(fee);
+    return `
+      <html>
+        <head>
+          <title>${fee.class?.name || 'Class'} Fees Invoice</title>
+          <style>
+            body { font-family: Arial, sans-serif; color: #0f172a; padding: 32px; }
+            .invoice { max-width: 780px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; padding: 28px; }
+            .header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 1px solid #e2e8f0; padding-bottom: 18px; }
+            h1 { margin: 0; font-size: 24px; }
+            .muted { color: #64748b; font-size: 13px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 24px; }
+            th { background: #f8fafc; color: #475569; font-size: 12px; text-align: left; padding: 12px; text-transform: uppercase; }
+            td { border-bottom: 1px solid #e2e8f0; padding: 12px; }
+            .right { text-align: right; }
+            .total { margin-top: 18px; text-align: right; font-size: 24px; font-weight: 800; color: #1d4ed8; }
+          </style>
+        </head>
+        <body>
+          <div class="invoice">
+            <div class="header">
+              <div>
+                <h1>${school.name || 'School OS'} Class Fees Invoice</h1>
+                <p class="muted">${school.address || ''}</p>
+              </div>
+              <div style="text-align:right">
+                <p class="muted">Class</p>
+                <h2>${fee.class?.name || 'Class'}</h2>
+                <p class="muted">${fee.session?.name || 'Session'} / ${fee.term || 'Term'}</p>
+              </div>
+            </div>
+            <table>
+              <thead><tr><th>Fee Item</th><th class="right">Amount</th></tr></thead>
+              <tbody>
+                ${feeItems.map((item) => `<tr><td>${item.name}</td><td class="right">${formatCurrency(item.amount)}</td></tr>`).join('')}
+              </tbody>
+            </table>
+            <div class="total">Total: ${formatCurrency(fee.amount)}</div>
+          </div>
+        </body>
+      </html>
+    `;
+  };
+
+  const downloadClassFeesInvoice = (fee) => {
+    const className = (fee.class?.name || 'class').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    downloadBlob(buildClassFeesInvoiceHtml(fee), `class-fees-${className}.html`);
+  };
+
   const handleRecordPayment = async (event) => {
     event.preventDefault();
     if (!paymentForm.student) {
@@ -430,13 +568,14 @@ export default function Finances() {
       await feeService.recordPayment({
         ...paymentForm,
         amount: Number(paymentForm.amount),
+        notes: [paymentForm.notes, paymentForm.signature ? `Signed by: ${paymentForm.signature}` : ''].filter(Boolean).join('\n'),
       });
       toast({
         variant: 'success',
         title: 'Payment recorded',
         description: 'The payment has been added to the student account.',
       });
-      setPaymentForm((current) => ({ ...current, amount: '', notes: '' }));
+      setPaymentForm((current) => ({ ...current, amount: '', notes: '', signature: '', paymentDate: new Date().toISOString().slice(0, 10) }));
       await refreshWithFilters();
     } catch (err) {
       toast({
@@ -580,12 +719,46 @@ export default function Finances() {
         </div>
       </div>
 
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-heading font-extrabold text-slate-900">
+              Payment Analytics <BarChart2 size={18} className="text-blue-500" />
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">Live collection totals from the loaded payments.</p>
+          </div>
+          <select
+            value={analyticsView}
+            onChange={(event) => setAnalyticsView(event.target.value)}
+            className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700"
+          >
+            <option value="month">By Month</option>
+            <option value="term">By Term</option>
+            <option value="class">By Class</option>
+            <option value="student">By Student</option>
+          </select>
+        </div>
+        <div className="space-y-3">
+          {analyticsRows.length > 0 ? analyticsRows.map((row) => (
+            <div key={row.label} className="grid grid-cols-[120px_1fr_100px] items-center gap-3 text-sm">
+              <span className="truncate font-semibold text-slate-700">{row.label}</span>
+              <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-blue-500" style={{ width: `${Math.max(6, (row.amount / maxAnalyticsAmount) * 100)}%` }} />
+              </div>
+              <span className="text-right font-bold text-slate-900">{formatCurrency(row.amount)}</span>
+            </div>
+          )) : (
+            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">No payment analytics available for the selected filters.</p>
+          )}
+        </div>
+      </section>
+
       {/* ── Action Panel (Tabs + Forms) ── */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden" ref={feeFormRef}>
         {/* Tab Bar */}
         <div className="flex items-center gap-1 border-b border-slate-100 bg-slate-50/50 px-4 pt-3">
           {[
-            { id: 'fees', label: 'Create Fee Structure', icon: Landmark },
+            { id: 'fees', label: 'Create Class Fees', icon: Landmark },
             { id: 'payments', label: 'Record Payment', icon: CreditCard },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -615,7 +788,7 @@ export default function Finances() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h2 className="text-base font-heading font-extrabold text-slate-900">
-                    {editingFeeId ? 'Edit Fee Structure' : 'Create Fee Structure'}
+                    {editingFeeId ? 'Edit Class Fees' : 'Create Class Fees'}
                   </h2>
                   <p className="mt-0.5 text-sm text-slate-500">Configure class fees for the active academic period.</p>
                 </div>
@@ -657,9 +830,6 @@ export default function Finances() {
                     <p className="text-sm font-semibold text-slate-800">Fee Items</p>
                     <p className="text-xs text-slate-500">Specify cost breakdown for this class.</p>
                   </div>
-                  <Button type="button" variant="outline" size="sm" onClick={addFeeItem} className="h-8 rounded-lg">
-                    <Plus size={14} className="mr-1" /> Add Item
-                  </Button>
                 </div>
 
                 <div className="space-y-2.5">
@@ -719,7 +889,10 @@ export default function Finances() {
               </div>
 
               {/* Form Actions */}
-              <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+              <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-end">
+                <Button type="button" variant="outline" onClick={addFeeItem} className="self-start sm:self-auto">
+                  <Plus size={14} className="mr-1" /> Add Item
+                </Button>
                 {editingFeeId ? (
                   <Button
                     type="button"
@@ -733,7 +906,7 @@ export default function Finances() {
                   </Button>
                 ) : null}
                 <Button type="submit" loading={savingFee}>
-                  {editingFeeId ? 'Update Fee Structure' : 'Save Fee Structure'}
+                  {editingFeeId ? 'Update Class Fees' : 'Save Fee Structure'}
                 </Button>
               </div>
             </form>
@@ -741,6 +914,7 @@ export default function Finances() {
 
           {/* Record Payment Form */}
           {activeFinanceTab === 'payments' ? (
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
             <form onSubmit={handleRecordPayment} className="space-y-6">
               <div>
                 <h2 className="text-base font-heading font-extrabold text-slate-900">Record Payment</h2>
@@ -795,6 +969,8 @@ export default function Finances() {
 
                 <Input label="Class" value={selectedPaymentStudent?.class?.name || ''} readOnly placeholder="Select a student first" />
                 <Input label="Amount" type="number" value={paymentForm.amount} onChange={(event) => setPaymentForm((current) => ({ ...current, amount: event.target.value }))} />
+                <Input label="Payment Date" type="date" value={paymentForm.paymentDate} onChange={(event) => setPaymentForm((current) => ({ ...current, paymentDate: event.target.value }))} />
+                <Input label="Received By / Signature" value={paymentForm.signature} onChange={(event) => setPaymentForm((current) => ({ ...current, signature: event.target.value }))} placeholder="Name or signature reference" />
                 <Select label="Session" value={paymentForm.session} onChange={(event) => setPaymentForm((current) => ({ ...current, session: event.target.value }))}>
                   {activeSessionOptions.map((session) => (
                     <option key={session._id} value={session._id}>{session.name}</option>
@@ -815,6 +991,45 @@ export default function Finances() {
                 <Button type="submit" loading={savingPayment}>Record Payment</Button>
               </div>
             </form>
+            <div className="space-y-4">
+              <section className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900">Outstanding Balances</h3>
+                  <Badge variant="warning">{filteredOutstanding.length}</Badge>
+                </div>
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {filteredOutstanding.slice(0, 6).map((row, index) => (
+                    <div key={`${row.student?._id || index}-side`} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-semibold text-slate-900">{row.student?.firstName} {row.student?.lastName}</span>
+                        <span className="font-bold text-amber-700">{formatCurrency(row.outstanding)}</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500">{row.class}</p>
+                    </div>
+                  ))}
+                  {filteredOutstanding.length === 0 ? <p className="rounded-xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-500">No outstanding balances match the filters.</p> : null}
+                </div>
+              </section>
+              <section className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900">Recent Payments</h3>
+                  <Badge variant="primary">{filteredPayments.length}</Badge>
+                </div>
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {filteredPayments.slice(0, 6).map((payment) => (
+                    <div key={`${payment._id}-side`} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-semibold text-slate-900">{payment.student?.firstName} {payment.student?.lastName}</span>
+                        <span className="font-bold text-emerald-700">{formatCurrency(payment.amount)}</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500">{payment.student?.class?.name || 'No class'} - {payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString() : 'No date'}</p>
+                    </div>
+                  ))}
+                  {filteredPayments.length === 0 ? <p className="rounded-xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-500">No payments match the filters.</p> : null}
+                </div>
+              </section>
+            </div>
+            </div>
           ) : null}
         </div>
       </div>
@@ -884,12 +1099,20 @@ export default function Finances() {
                         <span className="font-bold text-slate-900">{formatCurrency(fee.amount)}</span>
                       </td>
                       <td className="px-6 py-4">
-                        <button
-                          onClick={() => startEditFee(fee)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-600 transition hover:bg-blue-100 hover:text-blue-700"
-                        >
-                          <Pencil size={12} /> Edit
-                        </button>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            onClick={() => downloadClassFeesInvoice(fee)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+                          >
+                            <Download size={12} /> Download
+                          </button>
+                          <button
+                            onClick={() => startEditFee(fee)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-600 transition hover:bg-blue-100 hover:text-blue-700"
+                          >
+                            <Pencil size={12} /> Edit
+                          </button>
+                        </div>
                       </td>
                     </tr>
                     {isExpanded ? (
@@ -935,13 +1158,32 @@ export default function Finances() {
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-base font-heading font-extrabold text-slate-900">Outstanding Balances</h2>
-            <p className="mt-0.5 text-xs text-slate-500">{outstanding.length} student{outstanding.length !== 1 ? 's' : ''} with unpaid fees</p>
+            <p className="mt-0.5 text-xs text-slate-500">{filteredOutstanding.length} of {outstanding.length} student{outstanding.length !== 1 ? 's' : ''} with unpaid fees</p>
           </div>
           {totalOutstanding > 0 && (
             <div className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-200">
               {formatCurrency(totalOutstanding)} total
             </div>
           )}
+        </div>
+        <div className="grid gap-3 border-b border-slate-100 px-6 py-4 md:grid-cols-[1fr_220px]">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={outstandingFilters.search}
+              onChange={(event) => setOutstandingFilters((current) => ({ ...current, search: event.target.value }))}
+              placeholder="Search by student name or ID"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-blue-300 focus:bg-white"
+            />
+          </div>
+          <select
+            value={outstandingFilters.className}
+            onChange={(event) => setOutstandingFilters((current) => ({ ...current, className: event.target.value }))}
+            className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700"
+          >
+            <option value="">All Classes</option>
+            {classNames.map((className) => <option key={className} value={className}>{className}</option>)}
+          </select>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
@@ -954,7 +1196,7 @@ export default function Finances() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {outstanding.length > 0 ? outstanding.slice(0, 12).map((row, index) => (
+              {filteredOutstanding.length > 0 ? filteredOutstanding.slice(0, 12).map((row, index) => (
                 <tr key={`${row.student?._id || index}-${row.class}`} className="transition-colors hover:bg-slate-50/50">
                   <td className="px-6 py-4">
                     <p className="font-semibold text-slate-900">{row.student?.firstName} {row.student?.lastName}</p>
@@ -993,8 +1235,33 @@ export default function Finances() {
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-base font-heading font-extrabold text-slate-900">Recent Payments</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Last {Math.min(payments.length, 12)} payment transactions</p>
+            <p className="mt-0.5 text-xs text-slate-500">Showing {Math.min(filteredPayments.length, 12)} of {payments.length} payment transactions</p>
           </div>
+        </div>
+        <div className="grid gap-3 border-b border-slate-100 px-6 py-4 md:grid-cols-[1fr_180px_180px]">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={paymentFilters.search}
+              onChange={(event) => setPaymentFilters((current) => ({ ...current, search: event.target.value }))}
+              placeholder="Search by student name or ID"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-blue-300 focus:bg-white"
+            />
+          </div>
+          <select
+            value={paymentFilters.className}
+            onChange={(event) => setPaymentFilters((current) => ({ ...current, className: event.target.value }))}
+            className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700"
+          >
+            <option value="">All Classes</option>
+            {classNames.map((className) => <option key={className} value={className}>{className}</option>)}
+          </select>
+          <input
+            type="date"
+            value={paymentFilters.date}
+            onChange={(event) => setPaymentFilters((current) => ({ ...current, date: event.target.value }))}
+            className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700"
+          />
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
@@ -1010,7 +1277,7 @@ export default function Finances() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {payments.length > 0 ? payments.slice(0, 12).map((payment) => (
+              {filteredPayments.length > 0 ? filteredPayments.slice(0, 12).map((payment) => (
                 <tr key={payment._id} className="group transition-colors hover:bg-slate-50/50">
                   <td className="px-6 py-4">
                     <p className="font-semibold text-slate-900">{payment.student?.firstName} {payment.student?.lastName}</p>

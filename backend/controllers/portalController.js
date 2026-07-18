@@ -212,7 +212,12 @@ exports.getSettings = async (req, res, next) => {
       }),
       prisma.class.findMany({
         where: { schoolId, isActive: true },
-        include: { classTeacher: true },
+        include: {
+          classTeacher: true,
+          subjectAllocations: {
+            include: { subject: true },
+          },
+        },
         orderBy: [{ level: 'asc' }, { name: 'asc' }],
       }),
       prisma.subject.findMany({
@@ -507,6 +512,7 @@ exports.getStudentDashboardStats = async (req, res, next) => {
       paymentRows,
       resultRows,
       announcements,
+      timetableEntries,
     ] = await Promise.all([
       prisma.attendance.findMany({
         where: {
@@ -584,6 +590,21 @@ exports.getStudentDashboardStats = async (req, res, next) => {
         orderBy: { publishedAt: 'desc' },
         take: 4,
       }),
+      prisma.timetableEntry.findMany({
+        where: {
+          schoolId,
+          classId: student.classId,
+          status: 'approved',
+        },
+        include: {
+          subject: true,
+          teacher: true,
+        },
+        orderBy: [
+          { day: 'asc' },
+          { time: 'asc' },
+        ],
+      }),
     ]);
 
     const attendance = buildStudentAttendanceSummary(attendanceRows, studentId);
@@ -627,7 +648,14 @@ exports.getStudentDashboardStats = async (req, res, next) => {
           motto: student.school.motto || '',
         },
         currentTerm: toTermLabel(currentTerm),
-        schedule: [],
+        schedule: timetableEntries.map((entry) => ({
+          id: entry.id,
+          day: entry.day,
+          time: entry.time,
+          subject: entry.subject?.name || 'Unknown Subject',
+          teacher: entry.teacher ? `${entry.teacher.firstName} ${entry.teacher.lastName}`.trim() : 'No Teacher',
+          room: entry.room || 'No Room',
+        })),
         attendance: {
           ...attendance,
           trendLabel: attendance.attendanceRate >= 75 ? 'On track' : 'Needs attention',
@@ -707,6 +735,7 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
       classTeacherClasses,
       announcements,
       school,
+      timetableEntries,
     ] = await Promise.all([
       prisma.teacherClassAssignment.findMany({
         where: { teacherId: userId },
@@ -740,6 +769,21 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
       prisma.school.findUnique({
         where: { id: schoolId },
         select: { currentTerm: true, currentSessionId: true },
+      }),
+      prisma.timetableEntry.findMany({
+        where: {
+          schoolId,
+          teacherId: userId,
+          status: 'approved',
+        },
+        include: {
+          subject: true,
+          class: true,
+        },
+        orderBy: [
+          { day: 'asc' },
+          { time: 'asc' },
+        ],
       }),
     ]);
 
@@ -862,6 +906,14 @@ exports.getTeacherDashboardStats = async (req, res, next) => {
         pendingResults: pendingByClass,
         announcements: formattedAnnouncements,
         currentTerm: toTermLabel(school?.currentTerm),
+        schedule: timetableEntries.map((entry) => ({
+          id: entry.id,
+          day: entry.day,
+          time: entry.time,
+          subject: entry.subject?.name || 'Unknown Subject',
+          teacher: req.user.firstName + ' ' + req.user.lastName,
+          room: entry.room || entry.class?.name || 'No Room',
+        })),
       },
     });
   } catch (err) {
@@ -1294,3 +1346,54 @@ exports.assignClassTeacher = async (req, res, next) => {
     });
   } catch (err) { next(err); }
 };
+
+// @desc  Allocate subjects to class
+// @route PUT /api/settings/classes/:classId/subjects
+// @access Private (admin)
+exports.allocateSubjectsToClass = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { classId } = req.params;
+    const { subjectIds } = req.body;
+
+    if (!Array.isArray(subjectIds)) {
+      return res.status(400).json({ success: false, error: 'subjectIds must be an array' });
+    }
+
+    const cls = await prisma.class.findFirst({
+      where: { id: classId, schoolId },
+    });
+    if (!cls) {
+      return res.status(404).json({ success: false, error: 'Class not found' });
+    }
+
+    await prisma.$transaction([
+      prisma.classSubject.deleteMany({
+        where: { classId },
+      }),
+      prisma.classSubject.createMany({
+        data: subjectIds.map((subjectId) => ({
+          classId,
+          subjectId,
+        })),
+      }),
+    ]);
+
+    const updatedClass = await prisma.class.findUnique({
+      where: { id: classId },
+      include: {
+        classTeacher: true,
+        subjectAllocations: {
+          include: { subject: true },
+        },
+      },
+    });
+
+    res.status(200).json({
+      success: true,
+      data: serializeClass(updatedClass),
+      message: 'Subjects allocated to class successfully',
+    });
+  } catch (err) { next(err); }
+};
+

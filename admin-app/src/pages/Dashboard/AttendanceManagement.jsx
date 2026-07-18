@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck2, CheckCircle2, XCircle } from 'lucide-react';
+import { BarChart2, CalendarCheck2, CheckCircle2, Search, XCircle } from 'lucide-react';
 import { Select } from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -30,6 +30,9 @@ export default function AttendanceManagement() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [records, setRecords] = useState([]);
   const [history, setHistory] = useState([]);
+  const [submittedAttendances, setSubmittedAttendances] = useState([]);
+  const [attendanceLogFilters, setAttendanceLogFilters] = useState({ search: '', status: '', classId: '' });
+  const [attendanceRankFilter, setAttendanceRankFilter] = useState('top10');
   const [summary, setSummary] = useState({ present: 0, absent: 0, total: 0, averageAttendance: 0, classes: [] });
 
   // For teachers, only show classes they are class teacher of
@@ -88,6 +91,20 @@ export default function AttendanceManagement() {
       classId: classId || undefined,
     });
     setSummary(res.data || { present: 0, absent: 0, total: 0, averageAttendance: 0, classes: [] });
+  };
+
+  const loadSubmittedAttendances = async (sessionId, termValue, classId) => {
+    if (!isTeacher) return;
+    const classesToLoad = classId ? [classId] : availableClasses.map((item) => item._id);
+    const results = await Promise.allSettled(
+      classesToLoad.map((id) => attendanceService.getClass(id, {
+        session: sessionId || undefined,
+        term: termValue || undefined,
+      }))
+    );
+    setSubmittedAttendances(results.flatMap((result) => (
+      result.status === 'fulfilled' ? result.value.data || [] : []
+    )));
   };
 
   const loadPendingAttendance = async (sessionId, termValue, classId) => {
@@ -163,6 +180,7 @@ export default function AttendanceManagement() {
       });
     });
     loadSummary(selectedSession, selectedTerm, selectedClass).catch(() => {});
+    loadSubmittedAttendances(selectedSession, selectedTerm, selectedClass).catch(() => {});
   }, [selectedClass, selectedSession, selectedTerm, selectedDate, students, isTeacher]);
 
   const updateStatus = (studentId, status) => {
@@ -172,6 +190,44 @@ export default function AttendanceManagement() {
   const presentCount = records.filter((record) => record.status === 'present').length;
   const absentCount = records.filter((record) => record.status === 'absent').length;
   const attendanceRate = records.length ? Math.round((presentCount / records.length) * 100) : 0;
+  const filteredSubmittedAttendances = useMemo(() => {
+    const query = attendanceLogFilters.search.trim().toLowerCase();
+    return submittedAttendances.filter((entry) => {
+      const teacherName = `${entry.markedBy?.firstName || ''} ${entry.markedBy?.lastName || ''}`.toLowerCase();
+      const className = (entry.class?.name || '').toLowerCase();
+      const status = entry.reviewStatus || (entry.isApproved ? 'approved' : 'pending');
+      const matchesSearch = !query || className.includes(query) || teacherName.includes(query);
+      const matchesStatus = !attendanceLogFilters.status || status === attendanceLogFilters.status;
+      const matchesClass = !attendanceLogFilters.classId || entry.class?._id === attendanceLogFilters.classId;
+      return matchesSearch && matchesStatus && matchesClass;
+    });
+  }, [attendanceLogFilters, submittedAttendances]);
+  const attendanceRankings = useMemo(() => {
+    const byStudent = new Map();
+    submittedAttendances.forEach((entry) => {
+      (entry.records || []).forEach((record) => {
+        const studentId = record.student?._id || record.student;
+        if (!studentId) return;
+        const current = byStudent.get(studentId) || {
+          studentId,
+          name: `${record.student?.firstName || ''} ${record.student?.lastName || ''}`.trim() || 'Student',
+          className: entry.class?.name || '',
+          present: 0,
+          total: 0,
+        };
+        current.total += 1;
+        if (record.status === 'present') current.present += 1;
+        byStudent.set(studentId, current);
+      });
+    });
+    const rows = Array.from(byStudent.values())
+      .map((row) => ({ ...row, rate: row.total ? Math.round((row.present / row.total) * 100) : 0 }))
+      .sort((a, b) => b.rate - a.rate || b.present - a.present);
+    if (attendanceRankFilter === 'most') return rows.slice(0, 1);
+    if (attendanceRankFilter === 'least') return rows.slice().reverse().slice(0, 1);
+    if (attendanceRankFilter === 'least10') return rows.slice().reverse().slice(0, 10);
+    return rows.slice(0, 10);
+  }, [attendanceRankFilter, submittedAttendances]);
 
   const handleSubmit = async () => {
     try {
@@ -435,6 +491,86 @@ export default function AttendanceManagement() {
           </div>
         </section>
       </div> : null}
+
+      {isTeacher ? (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 p-5">
+              <h2 className="text-lg font-heading font-extrabold text-slate-900">Submitted Attendances</h2>
+              <p className="mt-1 text-sm text-slate-500">Term log with approval status.</p>
+            </div>
+            <div className="grid gap-3 border-b border-slate-100 p-5 md:grid-cols-[1fr_150px_180px]">
+              <div className="relative">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={attendanceLogFilters.search}
+                  onChange={(event) => setAttendanceLogFilters((current) => ({ ...current, search: event.target.value }))}
+                  placeholder="Search class or teacher"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-blue-300 focus:bg-white"
+                />
+              </div>
+              <select value={attendanceLogFilters.status} onChange={(event) => setAttendanceLogFilters((current) => ({ ...current, status: event.target.value }))} className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                <option value="">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+              </select>
+              <select value={attendanceLogFilters.classId} onChange={(event) => setAttendanceLogFilters((current) => ({ ...current, classId: event.target.value }))} className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                <option value="">All Classes</option>
+                {availableClasses.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+              </select>
+            </div>
+            <div className="max-h-[380px] overflow-y-auto">
+              {filteredSubmittedAttendances.length > 0 ? filteredSubmittedAttendances.map((entry) => {
+                const present = entry.records?.filter((record) => record.status === 'present').length || 0;
+                const absent = entry.records?.filter((record) => record.status === 'absent').length || 0;
+                const status = entry.reviewStatus || (entry.isApproved ? 'approved' : 'pending');
+                return (
+                  <div key={entry._id} className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 last:border-0">
+                    <div>
+                      <p className="font-semibold text-slate-900">{entry.class?.name || 'Class'} - {formatDate(entry.date)}</p>
+                      <p className="mt-1 text-sm text-slate-500">{present} present / {absent} absent</p>
+                    </div>
+                    <Badge variant={status === 'approved' ? 'success' : 'warning'}>{status}</Badge>
+                  </div>
+                );
+              }) : (
+                <p className="p-8 text-center text-sm text-slate-500">No submitted attendance records match the filters.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-heading font-extrabold text-slate-900">
+                  Attendance Analytics <BarChart2 size={18} className="text-blue-500" />
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">Student attendance ranking for the selected term.</p>
+              </div>
+              <select value={attendanceRankFilter} onChange={(event) => setAttendanceRankFilter(event.target.value)} className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                <option value="top10">Top 10 Students</option>
+                <option value="most">Most Regular</option>
+                <option value="least">Least Performing</option>
+                <option value="least10">Least 10 Students</option>
+              </select>
+            </div>
+            <div className="space-y-3">
+              {attendanceRankings.length > 0 ? attendanceRankings.map((row, index) => (
+                <div key={row.studentId} className="grid grid-cols-[32px_1fr_72px] items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white font-bold text-slate-500">{index + 1}</span>
+                  <div>
+                    <p className="font-semibold text-slate-900">{row.name}</p>
+                    <p className="text-xs text-slate-500">{row.className} - {row.present}/{row.total} present</p>
+                  </div>
+                  <span className="text-right font-extrabold text-blue-600">{row.rate}%</span>
+                </div>
+              )) : (
+                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No attendance analytics yet.</p>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

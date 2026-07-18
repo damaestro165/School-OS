@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   CheckCheck,
   FileBarChart,
+  FileCheck2,
   GraduationCap,
   LayoutDashboard,
   Menu,
@@ -46,15 +47,17 @@ export default function Header() {
     { label: 'Staff', path: '/dashboard/staff', icon: Users },
     { label: 'Finances', path: '/dashboard/finances', icon: Wallet },
     { label: 'Academics', path: '/dashboard/academics', icon: BookOpen },
-    { label: 'Attendance Management', path: '/dashboard/attendance', icon: CalendarCheck },
-    { label: 'Reports', path: '/dashboard/reports', icon: FileBarChart },
+    { label: 'Attendance and Reports', path: '/dashboard/attendance', icon: CalendarCheck },
+    { label: 'Results', path: '/dashboard/results', icon: FileCheck2 },
     { label: 'Settings', path: '/dashboard/settings', icon: Settings },
   ];
 
   const teacherLinks = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'My Classes', path: '/dashboard/attendance', icon: CalendarCheck },
-    { label: 'Results', path: '/dashboard/results-review', icon: FileBarChart },
+    { label: 'Score Sheets', path: '/dashboard/results-review', icon: FileBarChart },
+    { label: 'Results', path: '/dashboard/results', icon: FileCheck2 },
+    { label: 'Timetable', path: '/dashboard/schedule', icon: CalendarCheck },
     { label: 'Announcements', path: '/dashboard/announcements', icon: Megaphone },
   ];
 

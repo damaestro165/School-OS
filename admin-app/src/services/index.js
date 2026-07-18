@@ -90,6 +90,7 @@ export const feeService = {
   getFees: async (params) => { const res = await api.get('/fees', { params }); return res.data; },
   createFee: async (data) => { const res = await api.post('/fees', data); return res.data; },
   updateFee: async (id, data) => { const res = await api.put(`/fees/${id}`, data); return res.data; },
+  deleteFee: async (id) => { const res = await api.delete(`/fees/${id}`); return res.data; },
   getPayments: async (params) => { const res = await api.get('/payments', { params }); return res.data; },
   recordPayment: async (data) => { const res = await api.post('/payments', data); return res.data; },
   getStudentPayments: async (studentId) => { const res = await api.get(`/payments/student/${studentId}`); return res.data; },
@@ -144,11 +145,19 @@ export const settingsService = {
   deleteDepartment: async (id) => { const res = await api.delete(`/settings/departments/${id}`); return res.data; },
   assignClassTeacher: async (classId, teacherId) => { const res = await api.put(`/settings/classes/${classId}/class-teacher`, { teacherId }); return res.data; },
   getAuditLogs: async (params) => { const res = await api.get('/settings/audit-logs', { params }); return res.data; },
+  getTimetable: async (params) => { const res = await api.get('/timetable', { params }); return res.data; },
+  saveTimetableEntry: async (data) => { const res = await api.post('/timetable', data); return res.data; },
+  deleteTimetableEntry: async (id) => { const res = await api.delete(`/timetable/${id}`); return res.data; },
+  approveTimetable: async (classId) => { const res = await api.post('/timetable/approve', { classId }); return res.data; },
+  getTimetableSuggestions: async () => { const res = await api.get('/timetable/suggestions'); return res.data; },
+  updateTimetableSuggestionStatus: async (id, status) => { const res = await api.put(`/timetable/suggestions/${id}`, { status }); return res.data; },
+  allocateClassSubjects: async (classId, subjectIds) => { const res = await api.put(`/settings/classes/${classId}/subjects`, { subjectIds }); return res.data; },
 };
 
 export const portalService = {
   getStudentDashboard: async () => { const res = await api.get('/portal/student/dashboard'); return res.data; },
   getTeacherDashboard: async () => { const res = await api.get('/portal/teacher/dashboard'); return res.data; },
+  submitTimetableSuggestion: async (suggestion) => { const res = await api.post('/timetable/suggest', { suggestion }); return res.data; },
 };
 
 export const notificationService = {

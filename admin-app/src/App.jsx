@@ -16,6 +16,7 @@ import AttendanceManagement from './pages/Dashboard/AttendanceManagement';
 import StaffManagement from './pages/Dashboard/StaffManagement';
 import TeacherProfile from './pages/Dashboard/TeacherProfile';
 import ResultsReview from './pages/Dashboard/ResultsReview';
+import Results from './pages/Dashboard/Results';
 import Reports from './pages/Dashboard/Reports';
 import Announcements from './pages/Dashboard/Announcements';
 import Settings from './pages/Dashboard/Settings';
@@ -66,7 +67,7 @@ export default function App() {
           <Route path="/dashboard" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             <Route index element={<DashboardHome />} />
             <Route path="student-view" element={<Navigate to="/dashboard" replace />} />
-            <Route path="schedule" element={<RoleRoute allow={['student', 'admin']}><WeeklySchedule /></RoleRoute>} />
+            <Route path="schedule" element={<RoleRoute allow={['student', 'teacher', 'admin']}><WeeklySchedule /></RoleRoute>} />
             <Route path="students" element={<RoleRoute allow={['admin']}><Students /></RoleRoute>} />
             <Route path="students/enroll" element={<RoleRoute allow={['admin']}><EnrollStudent /></RoleRoute>} />
             <Route path="students/:id" element={<RoleRoute allow={['admin', 'student']}><StudentProfile /></RoleRoute>} />
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="academics" element={<RoleRoute allow={['admin']}><Academics /></RoleRoute>} />
             <Route path="attendance" element={<RoleRoute allow={['teacher', 'admin']}><AttendanceManagement /></RoleRoute>} />
             <Route path="results-review" element={<RoleRoute allow={['teacher', 'admin']}><ResultsReview /></RoleRoute>} />
+            <Route path="results" element={<RoleRoute allow={['teacher', 'admin']}><Results /></RoleRoute>} />
             <Route path="reports" element={<RoleRoute allow={['admin']}><Reports /></RoleRoute>} />
             <Route path="announcements" element={<Announcements />} />
             <Route path="settings" element={<RoleRoute allow={['admin']}><Settings /></RoleRoute>} />

@@ -12,8 +12,8 @@ const {
 router
   .route('/')
   .get(protect, authorize('admin', 'teacher', 'student'), getAnnouncements)
-  .post(protect, authorize('admin'), ...validate(announcementValidators.create), createAnnouncement);
+  .post(protect, authorize('admin', 'teacher'), ...validate(announcementValidators.create), createAnnouncement);
 
-router.delete('/:id', protect, authorize('admin'), ...validate(announcementValidators.idParam), deleteAnnouncement);
+router.delete('/:id', protect, authorize('admin', 'teacher'), ...validate(announcementValidators.idParam), deleteAnnouncement);
 
 module.exports = router;

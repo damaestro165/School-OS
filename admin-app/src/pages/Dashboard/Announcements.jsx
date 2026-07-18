@@ -23,7 +23,8 @@ function formatDate(value) {
 export default function Announcements() {
   const role = useAuthStore((state) => state.user?.role);
   const isAdmin = role === 'admin';
-  const audience = role === 'teacher' ? 'staff' : role === 'student' ? 'students' : undefined;
+  const canPublish = role === 'admin' || role === 'teacher';
+  const audience = role === 'teacher' ? undefined : role === 'student' ? 'students' : undefined;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [announcements, setAnnouncements] = useState([]);
@@ -31,7 +32,7 @@ export default function Announcements() {
     title: '',
     message: '',
     priority: 'general',
-    audience: 'all',
+    audience: role === 'teacher' ? 'students' : 'all',
   });
 
   const loadAnnouncements = async () => {
@@ -65,7 +66,7 @@ export default function Announcements() {
     try {
       setSaving(true);
       await announcementService.create(formData);
-      setFormData({ title: '', message: '', priority: 'general', audience: 'all' });
+      setFormData({ title: '', message: '', priority: 'general', audience: role === 'teacher' ? 'students' : 'all' });
       await loadAnnouncements();
       toast({
         variant: 'success',
@@ -114,12 +115,14 @@ export default function Announcements() {
         <p className="mt-1 text-sm text-slate-500">
           {isAdmin
             ? 'Publish school-wide notices and keep an admin history of communications.'
+            : role === 'teacher'
+              ? 'Create reminders and class notices for students.'
             : 'Read the latest school notices shared with your role.'}
         </p>
       </div>
 
-      <div className={`grid grid-cols-1 gap-6 ${isAdmin ? 'xl:grid-cols-[1fr_1.1fr]' : ''}`}>
-        {isAdmin ? (
+      <div className={`grid grid-cols-1 gap-6 ${canPublish ? 'xl:grid-cols-[1fr_1.1fr]' : ''}`}>
+        {canPublish ? (
           <form onSubmit={handleSubmit} className="card p-6">
             <h2 className="text-lg font-heading font-extrabold text-slate-900">New Announcement</h2>
             <div className="mt-4">
@@ -132,8 +135,8 @@ export default function Announcements() {
                   <option value="urgent">Urgent</option>
                 </Select>
                 <Select label="Audience" value={formData.audience} onChange={(event) => setFormData((current) => ({ ...current, audience: event.target.value }))}>
-                  <option value="all">All</option>
-                  <option value="staff">Staff</option>
+                  {isAdmin ? <option value="all">All</option> : null}
+                  {isAdmin ? <option value="staff">Staff</option> : null}
                   <option value="students">Students</option>
                 </Select>
               </div>
@@ -165,7 +168,7 @@ export default function Announcements() {
                       Published {formatDate(item.publishedAt)} by {item.publishedBy?.firstName} {item.publishedBy?.lastName}
                     </p>
                   </div>
-                  {isAdmin ? (
+                  {canPublish && (isAdmin || item.publishedBy?._id) ? (
                     <button type="button" onClick={() => handleDelete(item._id)} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-red-600">
                       <Trash2 size={16} />
                     </button>

@@ -100,6 +100,8 @@ model School {
   announcements          Announcement[]
   attendanceRecords      Attendance[]
   classes                Class[]
+  timetableEntries       TimetableEntry[]
+  timetableSuggestions   TimetableSuggestion[]
   currentSession         Session?     @relation("CurrentSchoolSession", fields: [currentSessionId], references: [id], onDelete: SetNull)
   departments            Department[]
   fees                   Fee[]
@@ -200,6 +202,8 @@ model User {
   studentProfile         Student?                 @relation("StudentUserAccount")
   subjectLinks           TeacherSubjectAssignment[]
   teachingClasses        Class[]                  @relation("ClassTeacher")
+  timetableEntries       TimetableEntry[]
+  timetableSuggestions   TimetableSuggestion[]
 
   @@unique([schoolId, email])
   @@index([schoolId, role, isActive])
@@ -244,6 +248,8 @@ model Subject {
   resultScores ResultScore[]
   school       School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   teacherLinks TeacherSubjectAssignment[]
+  timetableEntries TimetableEntry[]
+  classAllocations ClassSubject[]
 
   @@unique([schoolId, name])
   @@index([schoolId, isActive])
@@ -266,6 +272,8 @@ model Class {
   students           Student[]
   teacherAssignments TeacherClassAssignment[]
   classTeacher       User?                    @relation("ClassTeacher", fields: [classTeacherId], references: [id], onDelete: SetNull)
+  timetableEntries   TimetableEntry[]
+  subjectAllocations ClassSubject[]
 
   @@unique([schoolId, name])
   @@index([schoolId, level, isActive])
@@ -501,4 +509,54 @@ model Notification {
   user      User     @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([schoolId, userId, isRead, createdAt(sort: Desc)])
+}
+
+model TimetableEntry {
+  id        String   @id @default(cuid())
+  schoolId  String
+  classId   String
+  day       String
+  time      String
+  subjectId String
+  teacherId String
+  room      String?
+  status    String   @default("draft") // "draft" or "approved"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher   User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([classId])
+  @@index([teacherId])
+}
+
+model TimetableSuggestion {
+  id          String   @id @default(cuid())
+  schoolId    String
+  teacherId   String
+  suggestion  String
+  status      String   @default("pending") // "pending", "approved", "rejected"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  teacher     User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([teacherId])
+}
+
+model ClassSubject {
+  classId   String
+  subjectId String
+  createdAt DateTime @default(now())
+
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@id([classId, subjectId])
 }
