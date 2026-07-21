@@ -1,4 +1,5 @@
 const prisma = require('../db/prisma');
+const { createNotification } = require('../utils/notification');
 
 const serializeTimetableEntry = (entry) => {
   if (!entry) return null;
@@ -14,6 +15,7 @@ const serializeTimetableEntry = (entry) => {
     status: entry.status,
     subject: entry.subject ? { id: entry.subject.id, name: entry.subject.name, code: entry.subject.code } : null,
     teacher: entry.teacher ? { id: entry.teacher.id, firstName: entry.teacher.firstName, lastName: entry.teacher.lastName } : null,
+    class: entry.class ? { id: entry.class.id, name: entry.class.name, level: entry.class.level } : null,
   };
 };
 
@@ -45,6 +47,7 @@ exports.getTimetableEntries = async (req, res, next) => {
       include: {
         subject: true,
         teacher: true,
+        class: true,
       },
       orderBy: [
         { day: 'asc' },
@@ -92,7 +95,7 @@ exports.upsertTimetableEntry = async (req, res, next) => {
           room,
           status: status || 'draft',
         },
-        include: { subject: true, teacher: true },
+        include: { subject: true, teacher: true, class: true },
       });
     } else {
       entry = await prisma.timetableEntry.create({
@@ -106,7 +109,7 @@ exports.upsertTimetableEntry = async (req, res, next) => {
           room,
           status: status || 'draft',
         },
-        include: { subject: true, teacher: true },
+        include: { subject: true, teacher: true, class: true },
       });
     }
 
@@ -178,6 +181,23 @@ exports.createTimetableSuggestion = async (req, res, next) => {
       include: { teacher: true },
     });
 
+    const teacherName = `${newSuggestion.teacher?.firstName || 'A teacher'} ${newSuggestion.teacher?.lastName || ''}`.trim();
+    const admins = await prisma.user.findMany({
+      where: {
+        schoolId,
+        role: 'ADMIN',
+        isActive: true,
+      },
+      select: { id: true },
+    });
+
+    await Promise.all(admins.map((admin) => createNotification(
+      schoolId,
+      admin.id,
+      'New timetable edit suggestion',
+      `${teacherName} submitted a timetable edit suggestion.`
+    )));
+
     res.status(201).json({ success: true, data: serializeTimetableSuggestion(newSuggestion) });
   } catch (err) {
     next(err);
@@ -187,9 +207,16 @@ exports.createTimetableSuggestion = async (req, res, next) => {
 exports.getTimetableSuggestions = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
+    const { teacherId, status } = req.query;
+    const isTeacher = req.user.role === 'teacher';
 
     const suggestions = await prisma.timetableSuggestion.findMany({
-      where: { schoolId },
+      where: {
+        schoolId,
+        ...(isTeacher ? { teacherId: req.user.id } : {}),
+        ...(!isTeacher && teacherId ? { teacherId } : {}),
+        ...(status ? { status } : {}),
+      },
       include: { teacher: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -206,7 +233,7 @@ exports.updateTimetableSuggestionStatus = async (req, res, next) => {
     const { id } = req.params;
     const { status } = req.body;
 
-    if (!['pending', 'approved', 'rejected'].includes(status)) {
+    if (!['pending', 'seen', 'approved', 'rejected'].includes(status)) {
       return res.status(400).json({ success: false, error: 'Invalid status' });
     }
 
@@ -223,6 +250,15 @@ exports.updateTimetableSuggestionStatus = async (req, res, next) => {
       data: { status },
       include: { teacher: true },
     });
+
+    if (status !== suggestion.status) {
+      await createNotification(
+        schoolId,
+        updated.teacherId,
+        'Timetable suggestion updated',
+        `Your timetable edit suggestion was marked as ${status}.`
+      );
+    }
 
     res.status(200).json({ success: true, data: serializeTimetableSuggestion(updated) });
   } catch (err) {

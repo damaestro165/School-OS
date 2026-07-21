@@ -1,5 +1,6 @@
 const dns = require('dns').promises;
 const prisma = require('../db/prisma');
+const { createAuditLog } = require('../utils/auditLog');
 const {
   buildSessionTermsInput,
   normalizeOptionalDate,
@@ -981,6 +982,12 @@ exports.updateSchoolProfile = async (req, res, next) => {
         },
       },
     });
+
+    await createAuditLog(req, 'UPDATE_SETTINGS', {
+      schoolName: school.name,
+      updatedFields: Object.keys(updatePayload),
+    });
+
     res.status(200).json({ success: true, data: serializeSchool(school), message: 'School profile updated' });
   } catch (err) { next(err); }
 };

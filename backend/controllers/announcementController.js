@@ -1,4 +1,5 @@
 const prisma = require('../db/prisma');
+const { createAuditLog } = require('../utils/auditLog');
 const {
   serializeAnnouncement,
   toAnnouncementAudienceEnum,
@@ -60,6 +61,12 @@ exports.createAnnouncement = async (req, res, next) => {
       },
     });
 
+    await createAuditLog(req, 'CREATE_ANNOUNCEMENT', {
+      announcementId: announcement.id,
+      title: announcement.title,
+      audience: announcement.audience,
+    });
+
     res.status(201).json({
       success: true,
       data: serializeAnnouncement(announcement),
@@ -79,7 +86,7 @@ exports.deleteAnnouncement = async (req, res, next) => {
         schoolId,
         ...(req.user.role === 'teacher' ? { publishedById: req.user.id } : {}),
       },
-      select: { id: true },
+      select: { id: true, title: true },
     });
 
     if (!announcement) {
@@ -88,6 +95,11 @@ exports.deleteAnnouncement = async (req, res, next) => {
 
     await prisma.announcement.delete({
       where: { id: announcement.id },
+    });
+
+    await createAuditLog(req, 'DELETE_ANNOUNCEMENT', {
+      announcementId: announcement.id,
+      title: announcement.title,
     });
 
     res.status(200).json({ success: true, message: 'Announcement deleted successfully' });

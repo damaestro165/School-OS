@@ -264,22 +264,44 @@ export default function StaffManagement() {
 
       if (selectedStaff) {
         const res = await teacherService.update(selectedStaff._id, payload);
-        setStaffData(staffData.map((staff) => (staff._id === selectedStaff._id ? res.data : staff)));
+        let updatedStaff = res.data;
+        if (formData.photoFile) {
+          try {
+            const form = new FormData();
+            form.append('photo', formData.photoFile);
+            const photoRes = await teacherService.uploadPhoto(selectedStaff._id, form);
+            updatedStaff = photoRes.data || photoRes || updatedStaff;
+          } catch (photoErr) {
+            console.error('Failed to upload profile photo', photoErr);
+          }
+        }
+        setStaffData(staffData.map((staff) => (staff._id === selectedStaff._id ? updatedStaff : staff)));
         toast({
           variant: 'success',
           title: 'Teacher updated',
-          description: `${res.data?.firstName || formData.firstName} ${res.data?.lastName || formData.lastName}'s profile was updated.`,
+          description: `${updatedStaff?.firstName || formData.firstName} ${updatedStaff?.lastName || formData.lastName}'s profile was updated.`,
         });
       } else {
         const res = await teacherService.create(payload);
-        setStaffData([...staffData, res.data]);
-        if (res.data?.portalAccess) {
-          setNewCredentials(res.data.portalAccess);
+        let createdStaff = res.data;
+        if (formData.photoFile && createdStaff?._id) {
+          try {
+            const form = new FormData();
+            form.append('photo', formData.photoFile);
+            const photoRes = await teacherService.uploadPhoto(createdStaff._id, form);
+            createdStaff = photoRes.data || photoRes || createdStaff;
+          } catch (photoErr) {
+            console.error('Failed to upload profile photo', photoErr);
+          }
+        }
+        setStaffData([...staffData, createdStaff]);
+        if (createdStaff?.portalAccess) {
+          setNewCredentials(createdStaff.portalAccess);
         }
         toast({
           variant: 'success',
           title: 'Teacher created',
-          description: `${res.data?.firstName || formData.firstName} ${res.data?.lastName || formData.lastName} was added. Share their login credentials below.`,
+          description: `${createdStaff?.firstName || formData.firstName} ${createdStaff?.lastName || formData.lastName} was added. Share their login credentials below.`,
         });
       }
       setIsModalOpen(false);

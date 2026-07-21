@@ -242,6 +242,14 @@ exports.recordPayment = async (req, res, next) => {
       );
     }
 
+    await createAuditLog(req, 'RECORD_PAYMENT', {
+      paymentId: payment.id,
+      receiptNumber: payment.receiptNumber,
+      studentId: payment.studentId,
+      studentName: `${payment.student?.firstName || ''} ${payment.student?.lastName || ''}`.trim(),
+      amount: Number(payment.amount),
+    });
+
     res.status(201).json({ success: true, data: serializePayment(payment), message: 'Payment recorded successfully' });
   } catch (err) { next(err); }
 };

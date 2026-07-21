@@ -9,8 +9,10 @@ import {
   FileText,
   GraduationCap,
   Mail,
+  MessageSquare,
   MoreHorizontal,
   Phone,
+  RefreshCw,
   TrendingUp,
   UploadCloud,
   User,
@@ -22,6 +24,7 @@ import { extractApiErrorMessage, isValidEmail, isValidPhone, mapApiValidationErr
 
 const STAFF_DEPARTMENTS = ['Teaching', 'Administration', 'Bursary', 'Transport', 'Health', 'Security', 'Operations'];
 const STAFF_CATEGORIES = ['teacher', 'administrator', 'accountant', 'support'];
+const weekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const CATEGORY_PERMISSIONS = {
   teacher: ['attendance.mark', 'results.enter', 'announcements.read'],
   administrator: ['staff.manage', 'academics.manage', 'announcements.manage', 'reports.view'],
@@ -129,6 +132,13 @@ function EmptyCardText({ children }) {
   return <p className="text-sm text-slate-500">{children}</p>;
 }
 
+function getSuggestionStatusClass(status) {
+  if (status === 'approved') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (status === 'rejected') return 'bg-red-50 text-red-700 border-red-200';
+  if (status === 'seen') return 'bg-blue-50 text-blue-700 border-blue-200';
+  return 'bg-amber-50 text-amber-700 border-amber-200';
+}
+
 export default function TeacherProfile() {
   const { id } = useParams();
   const [staff, setStaff] = useState(null);
@@ -138,6 +148,9 @@ export default function TeacherProfile() {
   const [submitting, setSubmitting] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [academicOptions, setAcademicOptions] = useState({ classes: [], subjects: [], departments: [] });
+  const [teachingSchedule, setTeachingSchedule] = useState([]);
+  const [timetableSuggestions, setTimetableSuggestions] = useState([]);
+  const [scheduleRefreshing, setScheduleRefreshing] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [formData, setFormData] = useState({
     firstName: '',
@@ -162,11 +175,15 @@ export default function TeacherProfile() {
       try {
         setLoading(true);
         setError('');
-        const [staffRes, settingsRes] = await Promise.all([
+        const [staffRes, settingsRes, scheduleRes, suggestionsRes] = await Promise.all([
           teacherService.getById(id),
           settingsService.getSettings(),
+          settingsService.getTimetable({ teacherId: id, status: 'approved' }).catch(() => ({ data: [] })),
+          settingsService.getTimetableSuggestions({ teacherId: id }).catch(() => ({ data: [] })),
         ]);
         setStaff(staffRes?.data || staffRes || null);
+        setTeachingSchedule(Array.isArray(scheduleRes.data) ? scheduleRes.data : []);
+        setTimetableSuggestions(Array.isArray(suggestionsRes.data) ? suggestionsRes.data : []);
         setAcademicOptions({
           classes: settingsRes.data?.classes || [],
           subjects: settingsRes.data?.subjects || [],
@@ -203,6 +220,23 @@ export default function TeacherProfile() {
   const classCount = Array.isArray(staff?.assignedClasses) ? staff.assignedClasses.length : 0;
   const subjectCount = Array.isArray(staff?.subjects) ? staff.subjects.length : 0;
   const progressWidth = classCount > 0 ? Math.min(100, classCount * 25) : 0;
+
+  const refreshTeachingSchedule = async () => {
+    try {
+      setScheduleRefreshing(true);
+      const [scheduleRes, suggestionsRes] = await Promise.all([
+        settingsService.getTimetable({ teacherId: id, status: 'approved' }),
+        settingsService.getTimetableSuggestions({ teacherId: id }),
+      ]);
+      setTeachingSchedule(Array.isArray(scheduleRes.data) ? scheduleRes.data : []);
+      setTimetableSuggestions(Array.isArray(suggestionsRes.data) ? suggestionsRes.data : []);
+      toast({ variant: 'success', title: 'Schedule refreshed', description: 'The current timetable and suggestion log are up to date.' });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Refresh failed', description: err.response?.data?.error || 'Could not refresh timetable details.' });
+    } finally {
+      setScheduleRefreshing(false);
+    }
+  };
 
   const openEditModal = () => {
     if (!staff) return;
@@ -284,7 +318,18 @@ export default function TeacherProfile() {
       };
 
       const res = await teacherService.update(id, payload);
-      setStaff(res?.data || res || staff);
+      let updatedStaff = res?.data || res || staff;
+      if (formData.photoFile) {
+        try {
+          const form = new FormData();
+          form.append('photo', formData.photoFile);
+          const photoRes = await teacherService.uploadPhoto(id, form);
+          updatedStaff = photoRes?.data || photoRes || updatedStaff;
+        } catch (photoErr) {
+          console.error('Failed to upload profile photo', photoErr);
+        }
+      }
+      setStaff(updatedStaff);
       setIsEditModalOpen(false);
     } catch (err) {
       console.error(err);
@@ -668,29 +713,63 @@ export default function TeacherProfile() {
             <section className="rounded-[18px] border border-slate-200 bg-white p-6 shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
               <div className="mb-6 flex items-center justify-between">
                 <h3 className="text-[18px] font-bold text-slate-900">Teaching Schedule</h3>
+                <button
+                  type="button"
+                  onClick={refreshTeachingSchedule}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  <RefreshCw size={14} className={scheduleRefreshing ? 'animate-spin' : ''} />
+                  Refresh
+                </button>
               </div>
 
-              {assignments.length > 0 ? (
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((day, dayIndex) => {
-                    const row = assignments[dayIndex];
+              {teachingSchedule.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
+                  {weekDays.map((day) => {
+                    const dayBlocks = teachingSchedule.filter((entry) => entry.day === day);
                     return (
-                      <div key={day}>
-                        <div className="mb-4 text-center text-sm font-medium text-slate-500">{day}</div>
+                      <div key={day} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                        <div className="mb-3 border-b border-slate-200 pb-2 text-center text-sm font-bold text-slate-700">{day}</div>
                         <div className="space-y-3">
-                          {row ? (
-                            <div className={`rounded-r-xl border-l-[3px] p-3 ${row.accent.scheduleBg} ${row.accent.scheduleBorder}`}>
-                              <p className="text-sm font-semibold text-slate-900">{row.subjectName || row.className}</p>
-                              {row.className ? <p className="text-sm text-slate-600">{row.className}</p> : null}
+                          {dayBlocks.length ? dayBlocks.map((entry) => (
+                            <div key={entry.id} className="rounded-xl border border-slate-200 border-l-4 border-l-blue-500 bg-white p-3">
+                              <p className="text-[11px] font-extrabold text-slate-400">{entry.time || 'Time not set'}</p>
+                              <p className="mt-1 text-sm font-bold text-slate-900">{entry.subject?.name || 'Subject not set'}</p>
+                              <p className="mt-1 text-xs font-medium text-slate-500">{entry.class?.name || 'Class not set'}{entry.room ? ` - ${entry.room}` : ''}</p>
                             </div>
-                          ) : null}
+                          )) : <p className="py-4 text-center text-[11px] text-slate-400">No published lessons</p>}
                         </div>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <EmptyCardText>No schedule can be shown until classes and subjects are assigned.</EmptyCardText>
+                <EmptyCardText>No approved timetable entries have been published for this staff member yet.</EmptyCardText>
+              )}
+            </section>
+
+            <section className="rounded-[18px] border border-slate-200 bg-white p-6 shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
+              <div className="mb-5 flex items-center gap-2">
+                <MessageSquare size={18} className="text-blue-500" />
+                <h3 className="text-[18px] font-bold text-slate-900">Timetable Edit Suggestions</h3>
+              </div>
+
+              {timetableSuggestions.length > 0 ? (
+                <div className="space-y-3">
+                  {timetableSuggestions.map((item) => (
+                    <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                        <p className="text-sm font-medium text-slate-700">{item.suggestion}</p>
+                        <span className={`inline-flex shrink-0 rounded-full border px-2.5 py-1 text-xs font-bold capitalize ${getSuggestionStatusClass(item.status)}`}>
+                          {item.status || 'pending'}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs font-medium text-slate-400">{formatDate(item.createdAt)}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyCardText>No timetable edit suggestions have been submitted by this staff member.</EmptyCardText>
               )}
             </section>
 

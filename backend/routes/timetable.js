@@ -26,7 +26,7 @@ router
 
 router
   .route('/suggestions')
-  .get(protect, authorize('admin'), getTimetableSuggestions);
+  .get(protect, authorize('admin', 'teacher'), getTimetableSuggestions);
 
 router
   .route('/suggestions/:id')

@@ -11,6 +11,7 @@ const {
 } = require('../utils/prismaAdapters');
 
 const { createNotification } = require('../utils/notification');
+const { createAuditLog } = require('../utils/auditLog');
 
 const resultInclude = {
   student: true,
@@ -197,6 +198,13 @@ exports.approveResult = async (req, res, next) => {
       );
     }
 
+    await createAuditLog(req, 'APPROVE_RESULT', {
+      resultId: result.id,
+      studentId: result.studentId,
+      studentName: `${result.student?.firstName || ''} ${result.student?.lastName || ''}`.trim(),
+      className: result.class?.name || '',
+    });
+
     res.status(200).json({ success: true, data: serializeResult(result), message: 'Result approved' });
   } catch (err) { next(err); }
 };
@@ -238,6 +246,11 @@ exports.bulkApproveResults = async (req, res, next) => {
         }
       }
     }
+
+    await createAuditLog(req, 'APPROVE_RESULT', {
+      count: response.count || 0,
+      resultIds,
+    });
 
     res.status(200).json({
       success: true,

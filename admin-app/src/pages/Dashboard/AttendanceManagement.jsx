@@ -34,6 +34,7 @@ export default function AttendanceManagement() {
   const [attendanceLogFilters, setAttendanceLogFilters] = useState({ search: '', status: '', classId: '' });
   const [attendanceRankFilter, setAttendanceRankFilter] = useState('top10');
   const [summary, setSummary] = useState({ present: 0, absent: 0, total: 0, averageAttendance: 0, classes: [] });
+  const [activeTab, setActiveTab] = useState('attendance');
 
   // For teachers, only show classes they are class teacher of
   const availableClasses = useMemo(() => {
@@ -305,249 +306,284 @@ export default function AttendanceManagement() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-heading font-extrabold text-slate-800">
-            Attendance Management <CalendarCheck2 className="text-blue-500" size={24} />
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">{isTeacher ? 'Submit attendance for admin approval.' : 'Approve submitted attendance registers before they become official.'}</p>
-        </div>
-        {isTeacher ? <Button onClick={handleSubmit} loading={saving}>Submit Attendance</Button> : null}
+      {/* ── Main Tab Bar ── */}
+      <div className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+        {[
+          { id: 'attendance', label: 'Attendance', icon: CalendarCheck2 },
+          { id: 'reports', label: 'Reports', icon: BarChart2 },
+          { id: 'summary', label: 'Summary', icon: CheckCircle2 },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
+                isActive ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Icon size={16} />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <div className="stat-card"><div className="rounded-xl bg-blue-100 p-3 text-blue-600"><CalendarCheck2 size={20} /></div><div><p className="text-xs text-slate-500">Class Size</p><p className="text-2xl font-bold text-slate-900">{records.length}</p></div></div>
-        <div className="stat-card"><div className="rounded-xl bg-emerald-100 p-3 text-emerald-600"><CheckCircle2 size={20} /></div><div><p className="text-xs text-slate-500">Present</p><p className="text-2xl font-bold text-slate-900">{presentCount}</p></div></div>
-        <div className="stat-card"><div className="rounded-xl bg-red-100 p-3 text-red-600"><XCircle size={20} /></div><div><p className="text-xs text-slate-500">Absent</p><p className="text-2xl font-bold text-slate-900">{absentCount}</p></div></div>
-        <div className="stat-card"><div className="rounded-xl bg-violet-100 p-3 text-violet-600"><CalendarCheck2 size={20} /></div><div><p className="text-xs text-slate-500">Attendance Rate</p><p className="text-2xl font-bold text-slate-900">{attendanceRate}%</p></div></div>
-      </div>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-heading font-extrabold text-slate-900">Attendance Summary</h2>
-            <p className="mt-1 text-sm text-slate-500">Term-level summary for the selected class and filters.</p>
+      {/* ── TAB 1: ATTENDANCE ── */}
+      {activeTab === 'attendance' && (
+        <div className="space-y-6">
+          {/* Stat Cards */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+            <div className="stat-card"><div className="rounded-xl bg-blue-100 p-3 text-blue-600"><CalendarCheck2 size={20} /></div><div><p className="text-xs text-slate-500 font-semibold uppercase">Class Size</p><p className="text-2xl font-bold text-slate-900">{records.length}</p></div></div>
+            <div className="stat-card"><div className="rounded-xl bg-emerald-100 p-3 text-emerald-600"><CheckCircle2 size={20} /></div><div><p className="text-xs text-slate-500 font-semibold uppercase">Present</p><p className="text-2xl font-bold text-slate-900">{presentCount}</p></div></div>
+            <div className="stat-card"><div className="rounded-xl bg-red-100 p-3 text-red-600"><XCircle size={20} /></div><div><p className="text-xs text-slate-500 font-semibold uppercase">Absent</p><p className="text-2xl font-bold text-slate-900">{absentCount}</p></div></div>
+            <div className="stat-card"><div className="rounded-xl bg-violet-100 p-3 text-violet-600"><CalendarCheck2 size={20} /></div><div><p className="text-xs text-slate-500 font-semibold uppercase">Attendance Rate</p><p className="text-2xl font-bold text-slate-900">{attendanceRate}%</p></div></div>
           </div>
-          <Badge variant="primary">{summary.averageAttendance || 0}% average</Badge>
-        </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="rounded-xl bg-emerald-50 p-4"><p className="text-xs text-emerald-700">Present Marks</p><p className="text-2xl font-bold text-emerald-900">{summary.present || 0}</p></div>
-          <div className="rounded-xl bg-red-50 p-4"><p className="text-xs text-red-700">Absent Marks</p><p className="text-2xl font-bold text-red-900">{summary.absent || 0}</p></div>
-          <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Total Marks</p><p className="text-2xl font-bold text-slate-900">{summary.total || 0}</p></div>
-        </div>
-        {summary.classes?.length > 0 ? (
-          <div className="mt-5 grid gap-3 md:grid-cols-2">
-            {summary.classes.map((item) => (
-              <div key={item.classId} className="rounded-xl border border-slate-200 px-4 py-3 text-sm">
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-slate-900">{item.className}</p>
-                  <span className="font-bold text-blue-600">{item.attendanceRate}%</span>
+
+          {/* Pending Attendance Review (Admin) */}
+          {!isTeacher && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-heading font-extrabold text-slate-900">Pending Attendance Review</h2>
+                  <p className="mt-1 text-sm text-slate-500">Approve class attendance submitted by teachers.</p>
                 </div>
-                <p className="mt-1 text-slate-500">{item.daysMarked} day(s) marked - {item.present} present / {item.absent} absent</p>
+                <Badge variant="warning">{pendingAttendance.length} pending</Badge>
               </div>
-            ))}
-          </div>
-        ) : null}
-      </section>
 
-      {!isTeacher ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-heading font-extrabold text-slate-900">Pending Attendance Review</h2>
-              <p className="mt-1 text-sm text-slate-500">Approve class attendance submitted by teachers.</p>
-            </div>
-            <Badge variant="warning">{pendingAttendance.length} pending</Badge>
-          </div>
+              <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+                <Select label="Session" value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}>
+                  {activeSessionOptions.map((item) => (
+                    <option key={item._id} value={item._id}>{item.name}</option>
+                  ))}
+                </Select>
+                <Select label="Term" value={selectedTerm} onChange={(event) => setSelectedTerm(event.target.value)}>
+                  {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
+                </Select>
+                <Select label="Class" value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
+                  <option value="">All Classes</option>
+                  {availableClasses.map((item) => (
+                    <option key={item._id} value={item._id}>{item.name}</option>
+                  ))}
+                </Select>
+              </div>
 
-          <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <Select label="Session" value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}>
-              {activeSessionOptions.map((item) => (
-                <option key={item._id} value={item._id}>{item.name}</option>
-              ))}
-            </Select>
-            <Select label="Term" value={selectedTerm} onChange={(event) => setSelectedTerm(event.target.value)}>
-              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
-            </Select>
-            <Select label="Class" value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
-              <option value="">All Classes</option>
-              {availableClasses.map((item) => (
-                <option key={item._id} value={item._id}>{item.name}</option>
-              ))}
-            </Select>
-          </div>
-
-          {pendingAttendance.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Class</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Submitted By</th>
-                    <th className="px-4 py-3">Present</th>
-                    <th className="px-4 py-3">Absent</th>
-                    <th className="px-4 py-3">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {pendingAttendance.map((entry) => {
-                    const present = entry.records?.filter((record) => record.status === 'present').length || 0;
-                    const absent = entry.records?.filter((record) => record.status === 'absent').length || 0;
-                    return (
-                      <tr key={entry._id}>
-                        <td className="px-4 py-3 font-semibold text-slate-900">{entry.class?.name || 'Unassigned class'}</td>
-                        <td className="px-4 py-3 text-slate-600">{formatDate(entry.date)}</td>
-                        <td className="px-4 py-3 text-slate-600">{entry.markedBy ? `${entry.markedBy.firstName} ${entry.markedBy.lastName}` : 'Teacher'}</td>
-                        <td className="px-4 py-3 text-emerald-700">{present}</td>
-                        <td className="px-4 py-3 text-red-700">{absent}</td>
-                        <td className="px-4 py-3">
-                          <Button loading={approvingId === entry._id} onClick={() => handleApprove(entry._id)}>Approve</Button>
-                        </td>
+              {pendingAttendance.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Class</th>
+                        <th className="px-4 py-3">Date</th>
+                        <th className="px-4 py-3">Submitted By</th>
+                        <th className="px-4 py-3">Present</th>
+                        <th className="px-4 py-3">Absent</th>
+                        <th className="px-4 py-3">Action</th>
                       </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pendingAttendance.map((entry) => {
+                        const present = entry.records?.filter((record) => record.status === 'present').length || 0;
+                        const absent = entry.records?.filter((record) => record.status === 'absent').length || 0;
+                        return (
+                          <tr key={entry._id}>
+                            <td className="px-4 py-3 font-semibold text-slate-900">{entry.class?.name || 'Unassigned class'}</td>
+                            <td className="px-4 py-3 text-slate-600">{formatDate(entry.date)}</td>
+                            <td className="px-4 py-3 text-slate-600">{entry.markedBy ? `${entry.markedBy.firstName} ${entry.markedBy.lastName}` : 'Teacher'}</td>
+                            <td className="px-4 py-3 text-emerald-700 font-bold">{present}</td>
+                            <td className="px-4 py-3 text-red-700 font-bold">{absent}</td>
+                            <td className="px-4 py-3">
+                              <Button loading={approvingId === entry._id} onClick={() => handleApprove(entry._id)}>Approve</Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No attendance submissions are waiting for approval.</p>
+              )}
+            </section>
+          )}
+
+          {/* Teacher Register Marking Panel */}
+          {isTeacher && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+              <section className="card p-6">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                  <Select label="Class" value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
+                    {availableClasses.map((item) => (
+                      <option key={item._id} value={item._id}>{item.name}</option>
+                    ))}
+                  </Select>
+                  <Select label="Session" value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}>
+                    {activeSessionOptions.map((item) => (
+                      <option key={item._id} value={item._id}>{item.name}</option>
+                    ))}
+                  </Select>
+                  <Select label="Term" value={selectedTerm} onChange={(event) => setSelectedTerm(event.target.value)}>
+                    {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
+                  </Select>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-slate-700">Date</label>
+                    <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-slate-50 px-3 py-2 text-sm" />
+                  </div>
+                </div>
+
+                <div className="mt-6 overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">ID</th>
+                        <th className="px-4 py-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {activeStudents.length > 0 ? activeStudents.map((student) => {
+                        const record = records.find((item) => item.student === student._id);
+                        return (
+                          <tr key={student._id}>
+                            <td className="px-4 py-3 font-medium text-slate-900">{student.firstName} {student.lastName}</td>
+                            <td className="px-4 py-3 text-slate-500">{student.studentId}</td>
+                            <td className="px-4 py-3">
+                              <div className="flex gap-2">
+                                <button type="button" onClick={() => updateStatus(student._id, 'present')} className={`rounded-lg px-3 py-1.5 text-sm font-medium ${record?.status === 'present' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>Present</button>
+                                <button type="button" onClick={() => updateStatus(student._id, 'absent')} className={`rounded-lg px-3 py-1.5 text-sm font-medium ${record?.status === 'absent' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'}`}>Absent</button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      }) : (
+                        <tr><td colSpan="3" className="px-4 py-10 text-center text-slate-500">No active students found in the selected class.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="card overflow-hidden">
+                <div className="border-b border-slate-100 p-5">
+                  <h2 className="text-lg font-heading font-extrabold text-slate-900">Recent Register</h2>
+                </div>
+                <div className="p-5">
+                  {history.length > 0 ? history.map((entry) => (
+                    <div key={entry._id} className="mb-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 last:mb-0">
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-slate-900">{formatDate(entry.date)}</p>
+                        <Badge variant="primary">{entry.records?.length || 0} records</Badge>
+                      </div>
+                      <p className="mt-2 text-sm text-slate-500">
+                        Present: {entry.records?.filter((record) => record.status === 'present').length || 0} / Absent: {entry.records?.filter((record) => record.status === 'absent').length || 0}
+                      </p>
+                    </div>
+                  )) : (
+                    <p className="text-sm text-slate-500">No attendance record exists yet for the selected day.</p>
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── TAB 2: REPORTS ── */}
+      {activeTab === 'reports' && (
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-5">
+              <div>
+                <h2 className="text-xl font-extrabold text-slate-900">Operational & Data Reports</h2>
+                <p className="mt-1 text-sm text-slate-500">Export CSV files and view academic operational statistics.</p>
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-6 md:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5">
+                <h3 className="text-base font-bold text-slate-900">Export Student Roster</h3>
+                <p className="mt-1 text-xs text-slate-500">Download active student list with IDs and class details in CSV format.</p>
+                <div className="mt-4">
+                  <Button
+                    onClick={() => {
+                      const csvContent = 'data:text/csv;charset=utf-8,Student ID,First Name,Last Name,Class\n' +
+                        students.map((s) => `${s.studentId},${s.firstName},${s.lastName},${s.class?.name || ''}`).join('\n');
+                      const encodedUri = encodeURI(csvContent);
+                      const link = document.createElement('a');
+                      link.setAttribute('href', encodedUri);
+                      link.setAttribute('download', 'student_roster.csv');
+                      document.body.appendChild(link);
+                      link.click();
+                      document.body.removeChild(link);
+                    }}
+                  >
+                    Download Student CSV
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5">
+                <h3 className="text-base font-bold text-slate-900">Class Distribution Report</h3>
+                <p className="mt-1 text-xs text-slate-500">Breakdown of students per class stream.</p>
+                <div className="mt-4 space-y-2 max-h-48 overflow-y-auto">
+                  {settingsData.classes.map((cls) => {
+                    const count = students.filter((s) => s.class?._id === cls._id).length;
+                    return (
+                      <div key={cls._id} className="flex items-center justify-between rounded-xl bg-white px-4 py-2 text-sm border border-slate-200">
+                        <span className="font-bold text-slate-800">{cls.name}</span>
+                        <span className="font-semibold text-blue-600">{count} Student{count !== 1 ? 's' : ''}</span>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No attendance submissions are waiting for approval.</p>
-          )}
-        </section>
-      ) : null}
-
-      {isTeacher ? <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <section className="card p-6">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <Select label="Class" value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
-              {availableClasses.map((item) => (
-                <option key={item._id} value={item._id}>{item.name}</option>
-              ))}
-            </Select>
-            <Select label="Session" value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}>
-              {activeSessionOptions.map((item) => (
-                <option key={item._id} value={item._id}>{item.name}</option>
-              ))}
-            </Select>
-            <Select label="Term" value={selectedTerm} onChange={(event) => setSelectedTerm(event.target.value)}>
-              {activeTermOptions.map((term) => <option key={term} value={term}>{term}</option>)}
-            </Select>
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">Date</label>
-              <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-slate-50 px-3 py-2 text-sm" />
-            </div>
-          </div>
-
-          <div className="mt-6 overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Student</th>
-                  <th className="px-4 py-3">ID</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeStudents.length > 0 ? activeStudents.map((student) => {
-                  const record = records.find((item) => item.student === student._id);
-                  return (
-                    <tr key={student._id}>
-                      <td className="px-4 py-3 font-medium text-slate-900">{student.firstName} {student.lastName}</td>
-                      <td className="px-4 py-3 text-slate-500">{student.studentId}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-2">
-                          <button type="button" onClick={() => updateStatus(student._id, 'present')} className={`rounded-lg px-3 py-1.5 text-sm font-medium ${record?.status === 'present' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>Present</button>
-                          <button type="button" onClick={() => updateStatus(student._id, 'absent')} className={`rounded-lg px-3 py-1.5 text-sm font-medium ${record?.status === 'absent' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'}`}>Absent</button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }) : (
-                  <tr><td colSpan="3" className="px-4 py-10 text-center text-slate-500">No active students found in the selected class.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="card overflow-hidden">
-          <div className="border-b border-slate-100 p-5">
-            <h2 className="text-lg font-heading font-extrabold text-slate-900">Recent Register</h2>
-          </div>
-          <div className="p-5">
-            {history.length > 0 ? history.map((entry) => (
-              <div key={entry._id} className="mb-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 last:mb-0">
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-slate-900">{formatDate(entry.date)}</p>
-                  <Badge variant="primary">{entry.records?.length || 0} records</Badge>
                 </div>
-                <p className="mt-2 text-sm text-slate-500">
-                  Present: {entry.records?.filter((record) => record.status === 'present').length || 0} / Absent: {entry.records?.filter((record) => record.status === 'absent').length || 0}
-                </p>
               </div>
-            )) : (
-              <p className="text-sm text-slate-500">No attendance record exists yet for the selected day.</p>
-            )}
-          </div>
-        </section>
-      </div> : null}
+            </div>
+          </section>
+        </div>
+      )}
 
-      {isTeacher ? (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 p-5">
-              <h2 className="text-lg font-heading font-extrabold text-slate-900">Submitted Attendances</h2>
-              <p className="mt-1 text-sm text-slate-500">Term log with approval status.</p>
-            </div>
-            <div className="grid gap-3 border-b border-slate-100 p-5 md:grid-cols-[1fr_150px_180px]">
-              <div className="relative">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={attendanceLogFilters.search}
-                  onChange={(event) => setAttendanceLogFilters((current) => ({ ...current, search: event.target.value }))}
-                  placeholder="Search class or teacher"
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-blue-300 focus:bg-white"
-                />
+      {/* ── TAB 3: SUMMARY ── */}
+      {activeTab === 'summary' && (
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-heading font-extrabold text-slate-900">Attendance Summary</h2>
+                <p className="mt-1 text-sm text-slate-500">Term-level summary for all active classes.</p>
               </div>
-              <select value={attendanceLogFilters.status} onChange={(event) => setAttendanceLogFilters((current) => ({ ...current, status: event.target.value }))} className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
-                <option value="">All Statuses</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-              </select>
-              <select value={attendanceLogFilters.classId} onChange={(event) => setAttendanceLogFilters((current) => ({ ...current, classId: event.target.value }))} className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
-                <option value="">All Classes</option>
-                {availableClasses.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
-              </select>
+              <Badge variant="primary">{summary.averageAttendance || 0}% average</Badge>
             </div>
-            <div className="max-h-[380px] overflow-y-auto">
-              {filteredSubmittedAttendances.length > 0 ? filteredSubmittedAttendances.map((entry) => {
-                const present = entry.records?.filter((record) => record.status === 'present').length || 0;
-                const absent = entry.records?.filter((record) => record.status === 'absent').length || 0;
-                const status = entry.reviewStatus || (entry.isApproved ? 'approved' : 'pending');
-                return (
-                  <div key={entry._id} className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 last:border-0">
-                    <div>
-                      <p className="font-semibold text-slate-900">{entry.class?.name || 'Class'} - {formatDate(entry.date)}</p>
-                      <p className="mt-1 text-sm text-slate-500">{present} present / {absent} absent</p>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-xl bg-emerald-50 p-4"><p className="text-xs font-bold uppercase text-emerald-700">Present Marks</p><p className="text-2xl font-extrabold text-emerald-900">{summary.present || 0}</p></div>
+              <div className="rounded-xl bg-red-50 p-4"><p className="text-xs font-bold uppercase text-red-700">Absent Marks</p><p className="text-2xl font-extrabold text-red-900">{summary.absent || 0}</p></div>
+              <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Total Marks</p><p className="text-2xl font-extrabold text-slate-900">{summary.total || 0}</p></div>
+            </div>
+            {summary.classes?.length > 0 ? (
+              <div className="mt-5 grid gap-3 md:grid-cols-2">
+                {summary.classes.map((item) => (
+                  <div key={item.classId} className="rounded-xl border border-slate-200 px-4 py-3 text-sm">
+                    <div className="flex items-center justify-between">
+                      <p className="font-bold text-slate-900">{item.className}</p>
+                      <span className="font-extrabold text-blue-600">{item.attendanceRate}%</span>
                     </div>
-                    <Badge variant={status === 'approved' ? 'success' : 'warning'}>{status}</Badge>
+                    <p className="mt-1 text-slate-500 text-xs">{item.daysMarked} day(s) marked - {item.present} present / {item.absent} absent</p>
                   </div>
-                );
-              }) : (
-                <p className="p-8 text-center text-sm text-slate-500">No submitted attendance records match the filters.</p>
-              )}
-            </div>
+                ))}
+              </div>
+            ) : null}
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="flex items-center gap-2 text-lg font-heading font-extrabold text-slate-900">
-                  Attendance Analytics <BarChart2 size={18} className="text-blue-500" />
+                  Student Attendance Rankings <BarChart2 size={18} className="text-blue-500" />
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">Student attendance ranking for the selected term.</p>
+                <p className="mt-1 text-sm text-slate-500">Ranking of students by attendance rate for the active period.</p>
               </div>
-              <select value={attendanceRankFilter} onChange={(event) => setAttendanceRankFilter(event.target.value)} className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+              <select value={attendanceRankFilter} onChange={(event) => setAttendanceRankFilter(event.target.value)} className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold">
                 <option value="top10">Top 10 Students</option>
                 <option value="most">Most Regular</option>
                 <option value="least">Least Performing</option>
@@ -565,12 +601,12 @@ export default function AttendanceManagement() {
                   <span className="text-right font-extrabold text-blue-600">{row.rate}%</span>
                 </div>
               )) : (
-                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No attendance analytics yet.</p>
+                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No attendance analytics available.</p>
               )}
             </div>
           </section>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

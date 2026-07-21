@@ -35,9 +35,15 @@ export default function TeacherFormModal({
       <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="relative z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-blue-200 bg-blue-100 text-lg font-bold text-blue-700 shadow-inner">
-              {formData.firstName?.[0] || 'U'}
-              {formData.lastName?.[0] || 'N'}
+            <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-blue-200 bg-blue-100 text-lg font-bold text-blue-700 shadow-inner">
+              {formData.photoPreview || formData.avatar || selectedStaff?.avatar ? (
+                <img src={formData.photoPreview || formData.avatar || selectedStaff?.avatar} alt="Profile" className="h-full w-full object-cover" />
+              ) : (
+                <>
+                  {formData.firstName?.[0] || 'U'}
+                  {formData.lastName?.[0] || 'N'}
+                </>
+              )}
             </div>
             <div>
               <h3 className="text-xl font-bold text-slate-900">
@@ -85,6 +91,43 @@ export default function TeacherFormModal({
             ) : null}
             {activeTab === 'overview' ? (
               <div className="space-y-6">
+                {/* Profile Picture Upload Section */}
+                <div className="flex flex-col items-start gap-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:flex-row sm:items-center">
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-slate-200 bg-white text-2xl font-bold text-slate-400 shadow-sm">
+                    {formData.photoPreview || formData.avatar || selectedStaff?.avatar ? (
+                      <img src={formData.photoPreview || formData.avatar || selectedStaff?.avatar} alt="Staff avatar" className="h-full w-full object-cover" />
+                    ) : (
+                      <span>
+                        {formData.firstName?.[0] || 'U'}
+                        {formData.lastName?.[0] || 'N'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 flex-1">
+                    <label className="block text-sm font-semibold text-slate-800">Profile Picture</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onloadend = () => {
+                            setFormData({
+                              ...formData,
+                              photoFile: file,
+                              photoPreview: reader.result,
+                            });
+                          };
+                          reader.readAsDataURL(file);
+                        }
+                      }}
+                      className="block w-full text-xs text-slate-500 file:mr-4 file:rounded-xl file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+                    />
+                    <p className="text-xs text-slate-400">Accepted formats: JPG, PNG, WEBP (Max 5MB)</p>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <Input label="First Name" required error={errors.firstName} value={formData.firstName} onChange={(e) => { setFormData({ ...formData, firstName: e.target.value }); if (errors.firstName) setErrors({ ...errors, firstName: null }); }} />
                   <Input label="Last Name" required error={errors.lastName} value={formData.lastName} onChange={(e) => { setFormData({ ...formData, lastName: e.target.value }); if (errors.lastName) setErrors({ ...errors, lastName: null }); }} />

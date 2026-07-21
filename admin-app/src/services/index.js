@@ -149,7 +149,7 @@ export const settingsService = {
   saveTimetableEntry: async (data) => { const res = await api.post('/timetable', data); return res.data; },
   deleteTimetableEntry: async (id) => { const res = await api.delete(`/timetable/${id}`); return res.data; },
   approveTimetable: async (classId) => { const res = await api.post('/timetable/approve', { classId }); return res.data; },
-  getTimetableSuggestions: async () => { const res = await api.get('/timetable/suggestions'); return res.data; },
+  getTimetableSuggestions: async (params) => { const res = await api.get('/timetable/suggestions', { params }); return res.data; },
   updateTimetableSuggestionStatus: async (id, status) => { const res = await api.put(`/timetable/suggestions/${id}`, { status }); return res.data; },
   allocateClassSubjects: async (classId, subjectIds) => { const res = await api.put(`/settings/classes/${classId}/subjects`, { subjectIds }); return res.data; },
 };
@@ -158,6 +158,7 @@ export const portalService = {
   getStudentDashboard: async () => { const res = await api.get('/portal/student/dashboard'); return res.data; },
   getTeacherDashboard: async () => { const res = await api.get('/portal/teacher/dashboard'); return res.data; },
   submitTimetableSuggestion: async (suggestion) => { const res = await api.post('/timetable/suggest', { suggestion }); return res.data; },
+  getTimetableSuggestions: async () => { const res = await api.get('/timetable/suggestions'); return res.data; },
 };
 
 export const notificationService = {
