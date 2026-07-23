@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import Input from '../../components/common/Input';
+import Input, { Select } from '../../components/common/Input';
 import { ConfirmModal } from '../../components/common/Modal';
 import PageLoader from '../../components/common/PageLoader';
 import { toast } from '../../hooks/use-toast';

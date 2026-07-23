@@ -218,14 +218,14 @@ export default function Students() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="page-title">Student Management</h1>
           <p className="page-subtitle">Manage enrollment, records, attendance follow-up, and student finance status.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-end gap-3">
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleBulkImport} disabled={importing} />
-          <Select label="Import Destination" value={bulkImportClass} onChange={(event) => setBulkImportClass(event.target.value)} className="mb-0 w-56">
+          <Select label="Import Destination" value={bulkImportClass} onChange={(event) => setBulkImportClass(event.target.value)} className="mb-0 w-44 sm:w-48">
             <option value="">Select class</option>
             {sortedClasses.map((item) => (
               <option key={item._id} value={item._id}>{item.name}</option>
