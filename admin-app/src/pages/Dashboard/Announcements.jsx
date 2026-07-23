@@ -116,7 +116,7 @@ export default function Announcements() {
           {isAdmin
             ? 'Publish school-wide notices and keep an admin history of communications.'
             : role === 'teacher'
-              ? 'Create reminders and class notices for students.'
+              ? 'Publish notices to students in your assigned form class and subject classes.'
             : 'Read the latest school notices shared with your role.'}
         </p>
       </div>
@@ -137,7 +137,7 @@ export default function Announcements() {
                 <Select label="Audience" value={formData.audience} onChange={(event) => setFormData((current) => ({ ...current, audience: event.target.value }))}>
                   {isAdmin ? <option value="all">All</option> : null}
                   {isAdmin ? <option value="staff">Staff</option> : null}
-                  <option value="students">Students</option>
+                  <option value="students">{role === 'teacher' ? 'My Class & Subject Students' : 'Students'}</option>
                 </Select>
               </div>
             </div>

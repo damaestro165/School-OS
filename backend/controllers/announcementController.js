@@ -14,6 +14,30 @@ exports.getAnnouncements = async (req, res, next) => {
       ? audience.trim().toLowerCase()
       : null;
 
+    let relevantTeacherIds = null;
+    if (req.user.role === 'student') {
+      const student = await prisma.student.findFirst({
+        where: { userAccountId: req.user.id || req.user._id, schoolId },
+        select: { classId: true, class: { select: { classTeacherId: true } } },
+      });
+      if (student) {
+        const classTeacherId = student.class?.classTeacherId;
+        const ttTeachers = await prisma.timetableEntry.findMany({
+          where: { schoolId, classId: student.classId },
+          select: { teacherId: true },
+        });
+        const caTeachers = await prisma.teacherClassAssignment.findMany({
+          where: { classId: student.classId },
+          select: { teacherId: true },
+        });
+        relevantTeacherIds = Array.from(new Set([
+          classTeacherId,
+          ...ttTeachers.map((t) => t.teacherId),
+          ...caTeachers.map((t) => t.teacherId),
+        ].filter(Boolean)));
+      }
+    }
+
     const announcements = await prisma.announcement.findMany({
       where: {
         schoolId,
@@ -26,6 +50,14 @@ exports.getAnnouncements = async (req, res, next) => {
                   'ALL',
                 ],
               },
+            }
+          : {}),
+        ...(relevantTeacherIds !== null
+          ? {
+              OR: [
+                { publishedBy: { role: 'ADMIN' } },
+                { publishedById: { in: relevantTeacherIds } },
+              ],
             }
           : {}),
       },

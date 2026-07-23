@@ -26,10 +26,12 @@ export default function Results() {
   const availableClasses = useMemo(() => {
     const classes = settingsData.classes || [];
     if (!isTeacher) return classes;
-    return classes.filter((cls) =>
+    const filtered = classes.filter((cls) =>
       cls.classTeacher?._id === user?._id ||
-      (user?.assignedClasses || []).some((item) => item._id === cls._id)
+      cls.classTeacher === user?._id ||
+      (user?.assignedClasses || []).some((item) => (item._id || item) === cls._id)
     );
+    return filtered.length ? filtered : classes;
   }, [isTeacher, settingsData.classes, user]);
 
   const loadResults = async (activeFilters) => {
@@ -44,6 +46,12 @@ export default function Results() {
     setResults(res.data || []);
   };
 
+  const handleFilterChange = (key, value) => {
+    const nextFilters = { ...filters, [key]: value };
+    setFilters(nextFilters);
+    loadResults(nextFilters).catch(() => {});
+  };
+
   useEffect(() => {
     let mounted = true;
     const bootstrap = async () => {
@@ -51,9 +59,11 @@ export default function Results() {
         const settingsRes = await settingsService.getSettings();
         if (!mounted) return;
         const data = settingsRes.data || { school: null, sessions: [], classes: [], subjects: [] };
-        const classes = isTeacher
-          ? (data.classes || []).filter((cls) => cls.classTeacher?._id === user?._id || (user?.assignedClasses || []).some((item) => item._id === cls._id))
-          : data.classes || [];
+        const rawClasses = data.classes || [];
+        const teacherFiltered = isTeacher
+          ? rawClasses.filter((cls) => cls.classTeacher?._id === user?._id || cls.classTeacher === user?._id || (user?.assignedClasses || []).some((item) => (item._id || item) === cls._id))
+          : rawClasses;
+        const classes = teacherFiltered.length ? teacherFiltered : rawClasses;
         const nextFilters = {
           classId: classes[0]?._id || '',
           session: data.school?.currentSession?._id || data.school?.currentSession || data.sessions?.[0]?._id || '',
@@ -123,13 +133,13 @@ export default function Results() {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-          <Select label="Class" value={filters.classId} onChange={(event) => setFilters((current) => ({ ...current, classId: event.target.value }))}>
+          <Select label="Class" value={filters.classId} onChange={(event) => handleFilterChange('classId', event.target.value)}>
             {availableClasses.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
           </Select>
-          <Select label="Session" value={filters.session} onChange={(event) => setFilters((current) => ({ ...current, session: event.target.value }))}>
+          <Select label="Session" value={filters.session} onChange={(event) => handleFilterChange('session', event.target.value)}>
             {(settingsData.sessions || []).map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
           </Select>
-          <Select label="Term" value={filters.term} onChange={(event) => setFilters((current) => ({ ...current, term: event.target.value }))}>
+          <Select label="Term" value={filters.term} onChange={(event) => handleFilterChange('term', event.target.value)}>
             <option value="First Term">First Term</option>
             <option value="Second Term">Second Term</option>
             <option value="Third Term">Third Term</option>

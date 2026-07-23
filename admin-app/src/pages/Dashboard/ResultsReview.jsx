@@ -41,10 +41,13 @@ function TeacherScoreSheets() {
 
   const teacherClasses = useMemo(() => {
     const classes = settingsData.classes || [];
-    return classes.filter((cls) =>
+    if (user?.role === 'admin') return classes;
+    const filtered = classes.filter((cls) =>
       cls.classTeacher?._id === user?._id ||
-      (user?.assignedClasses || []).some((item) => item._id === cls._id)
+      cls.classTeacher === user?._id ||
+      (user?.assignedClasses || []).some((item) => (item._id || item) === cls._id)
     );
+    return filtered.length ? filtered : classes;
   }, [settingsData.classes, user]);
 
   const teacherSubjects = useMemo(() => user?.subjects?.length ? user.subjects : settingsData.subjects || [], [user, settingsData.subjects]);
@@ -56,7 +59,10 @@ function TeacherScoreSheets() {
   const activeTermOptions = useMemo(() => [settingsData.school?.currentTerm || 'First Term'], [settingsData.school?.currentTerm]);
 
   const classStudents = useMemo(
-    () => students.filter((student) => student.class?._id === filters.classId && student.status === 'active'),
+    () => students.filter((student) => {
+      const studentClassId = student.class?._id || student.class?.id || (typeof student.class === 'string' ? student.class : '');
+      return studentClassId === filters.classId && student.status === 'active';
+    }),
     [students, filters.classId]
   );
 
@@ -70,9 +76,10 @@ function TeacherScoreSheets() {
         ]);
         if (!mounted) return;
         const data = settingsRes.data || { school: null, sessions: [], classes: [], subjects: [] };
-        const defaultClass = (data.classes || []).find((cls) =>
-          cls.classTeacher?._id === user?._id || (user?.assignedClasses || []).some((item) => item._id === cls._id)
-        )?._id || '';
+        const availableClasses = user?.role === 'admin'
+          ? (data.classes || [])
+          : ((data.classes || []).filter((cls) => cls.classTeacher?._id === user?._id || cls.classTeacher === user?._id || (user?.assignedClasses || []).some((item) => (item._id || item) === cls._id)));
+        const defaultClass = (availableClasses.length ? availableClasses : data.classes || [])[0]?._id || '';
         const defaultSubject = (user?.subjects || [])[0]?._id || (data.subjects || [])[0]?._id || '';
         const nextFilters = {
           classId: defaultClass,
@@ -362,7 +369,9 @@ function AdminResultsReview() {
   };
 
   const handleFilterChange = (key, value) => {
-    setFilters((current) => ({ ...current, [key]: value }));
+    const nextFilters = { ...filters, [key]: value };
+    setFilters(nextFilters);
+    loadPendingResults(nextFilters).catch(() => {});
   };
 
   const applyFilters = async () => {

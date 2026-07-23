@@ -507,6 +507,21 @@ exports.getStudentDashboardStats = async (req, res, next) => {
     const currentSessionId = student.school.currentSessionId;
     const currentTerm = student.school.currentTerm;
 
+    const classTeacherId = student.class?.classTeacherId;
+    const ttTeachers = await prisma.timetableEntry.findMany({
+      where: { schoolId, classId: student.classId },
+      select: { teacherId: true },
+    });
+    const caTeachers = await prisma.teacherClassAssignment.findMany({
+      where: { classId: student.classId },
+      select: { teacherId: true },
+    });
+    const relevantTeacherIds = Array.from(new Set([
+      classTeacherId,
+      ...ttTeachers.map((t) => t.teacherId),
+      ...caTeachers.map((t) => t.teacherId),
+    ].filter(Boolean)));
+
     const [
       attendanceRows,
       feeRows,
@@ -587,6 +602,10 @@ exports.getStudentDashboardStats = async (req, res, next) => {
           schoolId,
           isPublished: true,
           audience: { in: ['ALL', 'STUDENTS'] },
+          OR: [
+            { publishedBy: { role: 'ADMIN' } },
+            { publishedById: { in: relevantTeacherIds } },
+          ],
         },
         orderBy: { publishedAt: 'desc' },
         take: 4,
