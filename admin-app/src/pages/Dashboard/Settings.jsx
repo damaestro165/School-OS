@@ -37,7 +37,7 @@ export default function Settings() {
     confirmPassword: '',
   });
 
-  const [activeTab, setActiveTab] = useState('general'); // 'general' or 'activity'
+  const [activeTab, setActiveTab] = useState('general'); // 'general', 'security', 'domain', or 'activity'
   const [logs, setLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsTotal, setLogsTotal] = useState(0);
@@ -295,35 +295,29 @@ export default function Settings() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200">
-        <button
-          type="button"
-          className={`px-6 py-3 font-semibold text-sm border-b-2 transition-colors ${
-            activeTab === 'general'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-          onClick={() => setActiveTab('general')}
-        >
-          General Settings
-        </button>
-        <button
-          type="button"
-          className={`px-6 py-3 font-semibold text-sm border-b-2 transition-colors flex items-center gap-2 ${
-            activeTab === 'activity'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-          onClick={() => setActiveTab('activity')}
-        >
-          <History size={16} />
-          Activity History
-        </button>
+      <div className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+        {[
+          { id: 'general', label: 'General Settings', icon: School },
+          { id: 'security', label: 'Security', icon: ShieldCheck },
+          { id: 'domain', label: 'Domain Settings', icon: Globe },
+          { id: 'activity', label: 'Activity History', icon: History },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
+                isActive ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+              }`}>
+              <Icon size={16} />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {activeTab === 'general' ? (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_0.8fr]">
-        <form onSubmit={handleSubmit} className="space-y-6">
+      {activeTab === 'general' && (
+        <form onSubmit={handleSubmit} className="space-y-6 animate-in fade-in duration-300">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
@@ -365,7 +359,11 @@ export default function Settings() {
               Save Settings
             </Button>
           </div>
+        </form>
+      )}
 
+      {activeTab === 'security' && (
+        <div className="space-y-6 animate-in fade-in duration-300">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-slate-100 p-3 text-slate-700">
@@ -386,9 +384,11 @@ export default function Settings() {
               </div>
             </div>
           </section>
-        </form>
+        </div>
+      )}
 
-        <div className="space-y-6">
+      {activeTab === 'domain' && (
+        <div className="space-y-6 animate-in fade-in duration-300">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-emerald-100 p-3 text-emerald-600">
@@ -518,8 +518,9 @@ export default function Settings() {
             </div>
           </section>
         </div>
-      </div>
-      ) : (
+      )}
+
+      {activeTab === 'activity' && (
         <div className="space-y-6 animate-in fade-in duration-300">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="mb-4 text-xl font-heading font-extrabold text-slate-900">Filter Activity History</h2>
@@ -546,6 +547,12 @@ export default function Settings() {
                 <option value="APPROVE_RESULT">Approve Result</option>
                 <option value="CREATE_ANNOUNCEMENT">Create Announcement</option>
                 <option value="DELETE_ANNOUNCEMENT">Delete Announcement</option>
+                <option value="BULK_APPROVE_RESULTS">Bulk Approve Results</option>
+                <option value="CREATE_STAFF">Create Staff</option>
+                <option value="UPDATE_STAFF">Update Staff</option>
+                <option value="DELETE_STAFF">Delete Staff</option>
+                <option value="APPROVE_ATTENDANCE">Approve Attendance</option>
+                <option value="CHANGE_PASSWORD">Change Password</option>
               </Select>
               <Input
                 label="Start Date"

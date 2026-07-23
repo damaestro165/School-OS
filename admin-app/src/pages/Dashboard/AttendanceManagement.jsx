@@ -8,6 +8,8 @@ import { toast } from '../../hooks/use-toast';
 import { attendanceService, settingsService, studentService } from '../../services';
 import useAuthStore from '../../store/authStore';
 
+const getId = (value) => value?._id || value?.id || value || '';
+
 function formatDate(value) {
   if (!value) return 'Not available';
   const date = new Date(value);
@@ -40,12 +42,12 @@ export default function AttendanceManagement() {
   const availableClasses = useMemo(() => {
     if (!isTeacher) return settingsData.classes;
     return settingsData.classes.filter(
-      (cls) => cls.classTeacher?._id === user?._id
+      (cls) => getId(cls.classTeacher) === getId(user)
     );
   }, [settingsData.classes, isTeacher, user]);
 
   const activeStudents = useMemo(
-    () => students.filter((student) => student.class?._id === selectedClass && student.status === 'active'),
+    () => students.filter((student) => getId(student.class) === selectedClass && String(student.status || '').toLowerCase() === 'active'),
     [students, selectedClass]
   );
   const activeSessionOptions = useMemo(() => {
@@ -96,7 +98,7 @@ export default function AttendanceManagement() {
 
   const loadSubmittedAttendances = async (sessionId, termValue, classId) => {
     if (!isTeacher) return;
-    const classesToLoad = classId ? [classId] : availableClasses.map((item) => item._id);
+    const classesToLoad = classId ? [classId] : availableClasses.map((item) => getId(item)).filter(Boolean);
     const results = await Promise.allSettled(
       classesToLoad.map((id) => attendanceService.getClass(id, {
         session: sessionId || undefined,
@@ -133,10 +135,10 @@ export default function AttendanceManagement() {
 
         // For teachers, filter to classes they're class teacher of and auto-select
         const teacherClasses = isTeacher
-          ? (settingsPayload.classes || []).filter((cls) => cls.classTeacher?._id === user?._id)
+          ? (settingsPayload.classes || []).filter((cls) => getId(cls.classTeacher) === getId(user))
           : settingsPayload.classes || [];
 
-        const defaultClass = isTeacher ? teacherClasses[0]?._id || '' : '';
+        const defaultClass = isTeacher ? getId(teacherClasses[0]) : '';
         const defaultSession = settingsPayload.school?.currentSession?._id || settingsPayload.school?.currentSession || settingsPayload.sessions?.[0]?._id || '';
         const defaultTerm = settingsPayload.school?.currentTerm || 'First Term';
         setSelectedClass(defaultClass);
@@ -172,7 +174,7 @@ export default function AttendanceManagement() {
       return;
     }
 
-    const classStudents = students.filter((student) => student.class?._id === selectedClass && student.status === 'active');
+    const classStudents = students.filter((student) => getId(student.class) === selectedClass && String(student.status || '').toLowerCase() === 'active');
     loadAttendanceHistory(selectedClass, selectedSession, selectedTerm, selectedDate, classStudents).catch((err) => {
       toast({
         variant: 'destructive',
@@ -199,7 +201,7 @@ export default function AttendanceManagement() {
       const status = entry.reviewStatus || (entry.isApproved ? 'approved' : 'pending');
       const matchesSearch = !query || className.includes(query) || teacherName.includes(query);
       const matchesStatus = !attendanceLogFilters.status || status === attendanceLogFilters.status;
-      const matchesClass = !attendanceLogFilters.classId || entry.class?._id === attendanceLogFilters.classId;
+      const matchesClass = !attendanceLogFilters.classId || getId(entry.class) === attendanceLogFilters.classId;
       return matchesSearch && matchesStatus && matchesClass;
     });
   }, [attendanceLogFilters, submittedAttendances]);

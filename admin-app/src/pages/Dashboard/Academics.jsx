@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import Button from '../../components/common/Button';
+import { Badge } from '../../components/common/Badge';
 import Input from '../../components/common/Input';
 import { ConfirmModal } from '../../components/common/Modal';
 import PageLoader from '../../components/common/PageLoader';
@@ -151,7 +152,8 @@ export default function Academics() {
   const [staffOptions, setStaffOptions] = useState([]);
   const [editingSession, setEditingSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', startDate: '', endDate: '', isActive: false, terms: defaultTerms });
-  const [customClass, setCustomClass] = useState({ name: '', level: 'Primary' });
+  const [structureGen, setStructureGen] = useState({ series: 'JSS', arms: 1 });
+  const [newClass, setNewClass] = useState({ name: '', level: 'Primary' });
   const [newSubject, setNewSubject] = useState({ name: '', code: '' });
   const [activeSection, setActiveSection] = useState('sessions');
   const [timetableDraft, setTimetableDraft] = useState({ classId: '', day: 'Monday', time: '', subject: '', teacherId: '', status: 'draft' });
@@ -313,19 +315,26 @@ export default function Academics() {
     }
   };
 
-  const handleCreateClassSeries = async (preset) => {
+  const handleGenerateStructure = async (event) => {
+    event.preventDefault();
+    const arms = structureGen.arms;
+    const armLetters = ['A', 'B', 'C', 'D'].slice(0, arms);
+    const seriesMap = {
+      JSS: { level: 'Junior Secondary', baseNames: ['JSS 1', 'JSS 2', 'JSS 3'] },
+      SSS: { level: 'Senior Secondary', baseNames: ['SS 1', 'SS 2', 'SS 3'] },
+      PRIMARY: { level: 'Primary', baseNames: ['Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'] },
+    };
+    const preset = seriesMap[structureGen.series] || seriesMap.JSS;
+    const names = preset.baseNames.flatMap((base) =>
+      armLetters.map((letter) => `${base}${letter}`)
+    );
     try {
       setSavingStructure(true);
       await Promise.all(
-        preset.names.map((name) =>
-          settingsService.createClass({
-            name,
-            level: preset.level,
-          }).catch((err) => {
+        names.map((name) =>
+          settingsService.createClass({ name, level: preset.level }).catch((err) => {
             const message = err.response?.data?.error || '';
-            if (!message.toLowerCase().includes('duplicate')) {
-              throw err;
-            }
+            if (!message.toLowerCase().includes('duplicate')) throw err;
           })
         )
       );
@@ -333,32 +342,32 @@ export default function Academics() {
       toast({
         variant: 'success',
         title: 'Class series created',
-        description: `${preset.label} has been added to your academic structure.`,
+        description: `${structureGen.series} streams with ${arms} arm(s) have been added.`,
       });
     } catch (err) {
       console.error('Failed to create class series', err);
       toast({
         variant: 'destructive',
         title: 'Class creation failed',
-        description: err.response?.data?.error || 'The selected class series could not be created.',
+        description: err.response?.data?.error || 'The class series could not be created.',
       });
     } finally {
       setSavingStructure(false);
     }
   };
 
-  const handleCreateCustomClass = async (event) => {
+  const handleCreateClass = async (event) => {
     event.preventDefault();
-    if (!customClass.name.trim()) return;
+    if (!newClass.name.trim()) return;
     try {
       setSavingStructure(true);
-      await settingsService.createClass({ name: customClass.name.trim(), level: customClass.level });
-      setCustomClass({ name: '', level: 'Primary' });
+      await settingsService.createClass({ name: newClass.name.trim(), level: newClass.level });
+      setNewClass({ name: '', level: 'Primary' });
       await loadSettings();
       toast({
         variant: 'success',
         title: 'Class created',
-        description: `${customClass.name.trim()} is now available for enrollment and teacher assignment.`,
+        description: `${newClass.name.trim()} is now available for enrollment and teacher assignment.`,
       });
     } catch (err) {
       console.error('Failed to create class', err);
