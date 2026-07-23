@@ -59,7 +59,7 @@ export default function TeacherFormModal({
           </button>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50/80 px-2 pt-2">
+        <div className="flex gap-1 overflow-x-auto scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-b border-slate-200 bg-slate-50/80 px-4 pt-2">
           {[
             { id: 'overview', icon: User, label: 'Overview & Contact' },
             { id: 'assignments', icon: BookOpen, label: 'Classes & Roles' },
@@ -70,10 +70,10 @@ export default function TeacherFormModal({
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative top-[1px] flex items-center gap-2 whitespace-nowrap rounded-t-xl px-5 py-3 text-sm font-bold transition-colors ${
+              className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-t-xl px-4 py-2.5 text-sm font-bold transition-colors ${
                 activeTab === tab.id
-                  ? 'z-10 border-x border-t border-slate-200 bg-white text-blue-700'
-                  : 'text-slate-500 hover:bg-slate-100/50 hover:text-slate-700'
+                  ? '-mb-px border border-b-white bg-white text-blue-700 shadow-sm'
+                  : 'text-slate-500 hover:bg-slate-100/60 hover:text-slate-700'
               }`}
             >
               <tab.icon size={16} className={activeTab === tab.id ? 'text-blue-500' : 'text-slate-400'} />
