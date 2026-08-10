@@ -8,6 +8,7 @@ import {
   FileBarChart,
   FileCheck2,
   GraduationCap,
+  Globe,
   LayoutDashboard,
   Menu,
   Megaphone,
@@ -49,6 +50,7 @@ export default function Header() {
     { label: 'Academics', path: '/dashboard/academics', icon: BookOpen },
     { label: 'Attendance and Reports', path: '/dashboard/attendance', icon: CalendarCheck },
     { label: 'Results', path: '/dashboard/results', icon: FileCheck2 },
+    { label: 'Website', path: '/dashboard/website', icon: Globe },
     { label: 'Settings', path: '/dashboard/settings', icon: Settings },
   ];
 

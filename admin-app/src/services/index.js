@@ -114,6 +114,30 @@ export const announcementService = {
   delete: async (id) => { const res = await api.delete(`/announcements/${id}`); return res.data; },
 };
 
+export const websiteService = {
+  getSettings: async () => { const res = await api.get('/website'); return res.data; },
+  updateSettings: async (data) => { const res = await api.put('/website', data); return res.data; },
+  createPage: async (data) => { const res = await api.post('/website/pages', data); return res.data; },
+  savePage: async (id, data) => { const res = await api.put(`/website/pages/${id}`, data); return res.data; },
+  deletePage: async (id) => { const res = await api.delete(`/website/pages/${id}`); return res.data; },
+  createPost: async (data) => { const res = await api.post('/website/posts', data); return res.data; },
+  updatePost: async (id, data) => { const res = await api.put(`/website/posts/${id}`, data); return res.data; },
+  deletePost: async (id) => { const res = await api.delete(`/website/posts/${id}`); return res.data; },
+  uploadMedia: async (formData) => {
+    const res = await api.post('/website/media', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return res.data;
+  },
+  getPublic: async (schoolHint) => {
+    const params = {};
+    if (schoolHint) {
+      if (String(schoolHint).includes('.')) params.domain = schoolHint;
+      else params.subdomain = schoolHint;
+    }
+    const res = await api.get('/website/public', { params });
+    return res.data;
+  },
+};
+
 export const resultService = {
   saveResult: async (data) => { const res = await api.post('/results', data); return res.data; },
   getPendingResults: async (params) => { const res = await api.get('/results/pending', { params }); return res.data; },

@@ -1,0 +1,421 @@
+const prisma = require('../db/prisma');
+const { buckets, slugify, uploadBuffer } = require('../config/supabaseStorage');
+const { createAuditLog } = require('../utils/auditLog');
+
+const allowedTemplates = new Set(['classic', 'modern', 'community']);
+const allowedStatuses = new Set(['draft', 'published']);
+
+const normalizeSlug = (value = '') => {
+  const raw = String(value || '').trim().toLowerCase();
+  if (!raw || raw === '/') return '/';
+  return `/${raw.replace(/^\/+|\/+$/g, '').replace(/[^a-z0-9/-]+/g, '-').replace(/-+/g, '-')}`;
+};
+
+const postSlugFrom = (value = '') =>
+  slugify(value).replace(/\.+/g, '-').replace(/-+/g, '-') || `post-${Date.now()}`;
+
+const getUserId = (req) => req.user?.id || req.user?._id || null;
+
+const defaultSettingsFor = (school) => ({
+  schoolId: school.id,
+  templateId: 'modern',
+  isPublished: false,
+  headline: school.name ? `Welcome to ${school.name}` : 'Welcome to our school',
+  intro: school.aboutUs || 'A complete school website managed directly from the admin portal.',
+  primaryAction: 'Apply for admission',
+  announcement: '',
+  facebook: '',
+  instagram: '',
+  x: '',
+  metaTitle: school.name ? `${school.name} - Official Website` : 'School Website',
+  metaDescription: 'Official website for school news, admissions, academics, events, and parent updates.',
+});
+
+const settingsInclude = {
+  school: {
+    select: {
+      id: true,
+      name: true,
+      subdomain: true,
+      customDomain: true,
+      customDomainVerified: true,
+      domainStatus: true,
+      logo: true,
+      primaryColor: true,
+      secondaryColor: true,
+      motto: true,
+      address: true,
+      phone: true,
+      email: true,
+      aboutUs: true,
+    },
+  },
+};
+
+const postInclude = {
+  author: {
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+    },
+  },
+};
+
+const serializeSettings = (settings) => ({
+  _id: settings.id,
+  schoolId: settings.schoolId,
+  templateId: settings.templateId,
+  isPublished: settings.isPublished,
+  headline: settings.headline,
+  intro: settings.intro,
+  primaryAction: settings.primaryAction,
+  announcement: settings.announcement,
+  facebook: settings.facebook,
+  instagram: settings.instagram,
+  x: settings.x,
+  metaTitle: settings.metaTitle,
+  metaDescription: settings.metaDescription,
+  school: settings.school
+    ? {
+        _id: settings.school.id,
+        name: settings.school.name,
+        subdomain: settings.school.subdomain,
+        customDomain: settings.school.customDomain,
+        customDomainVerified: settings.school.customDomainVerified,
+        domainStatus: String(settings.school.domainStatus || '').toLowerCase(),
+        logo: settings.school.logo,
+        primaryColor: settings.school.primaryColor,
+        secondaryColor: settings.school.secondaryColor,
+        motto: settings.school.motto,
+        address: settings.school.address,
+        phone: settings.school.phone,
+        email: settings.school.email,
+        aboutUs: settings.school.aboutUs,
+      }
+    : null,
+  createdAt: settings.createdAt,
+  updatedAt: settings.updatedAt,
+});
+
+const serializePage = (page) => ({
+  _id: page.id,
+  title: page.title,
+  slug: page.slug,
+  summary: page.summary || '',
+  blocks: Array.isArray(page.blocks) ? page.blocks : [],
+  status: page.status,
+  publishedAt: page.publishedAt,
+  createdAt: page.createdAt,
+  updatedAt: page.updatedAt,
+});
+
+const serializePost = (post) => ({
+  _id: post.id,
+  title: post.title,
+  slug: post.slug,
+  category: post.category,
+  excerpt: post.excerpt || '',
+  content: post.content || {},
+  contentHtml: post.contentHtml || '',
+  featuredImageUrl: post.featuredImageUrl || '',
+  status: post.status,
+  publishedAt: post.publishedAt,
+  author: post.author
+    ? {
+        _id: post.author.id,
+        firstName: post.author.firstName,
+        lastName: post.author.lastName,
+        email: post.author.email,
+      }
+    : null,
+  createdAt: post.createdAt,
+  updatedAt: post.updatedAt,
+});
+
+const serializeMedia = (media) => ({
+  _id: media.id,
+  name: media.name,
+  type: media.type,
+  purpose: media.purpose,
+  path: media.path,
+  publicUrl: media.publicUrl,
+  altText: media.altText,
+  fileSize: media.fileSize,
+  contentType: media.contentType,
+  createdAt: media.createdAt,
+  updatedAt: media.updatedAt,
+});
+
+const getOrCreateSettings = async (schoolId) => {
+  const existing = await prisma.websiteSettings.findUnique({
+    where: { schoolId },
+    include: settingsInclude,
+  });
+  if (existing) return existing;
+
+  const school = await prisma.school.findUnique({ where: { id: schoolId } });
+  return prisma.websiteSettings.create({
+    data: defaultSettingsFor(school || { id: schoolId, name: '' }),
+    include: settingsInclude,
+  });
+};
+
+const seedDefaultPages = async (schoolId) => {
+  const count = await prisma.websitePage.count({ where: { schoolId } });
+  if (count > 0) return;
+
+  const pages = [
+    { title: 'Home', slug: '/', status: 'published', summary: 'School homepage' },
+    { title: 'About Us', slug: '/about', status: 'draft', summary: 'Tell families about your school.' },
+    { title: 'Academics', slug: '/academics', status: 'draft', summary: 'Show academic programs and classes.' },
+    { title: 'Admissions', slug: '/admissions', status: 'draft', summary: 'Explain admissions requirements and next steps.' },
+    { title: 'Contact', slug: '/contact', status: 'published', summary: 'Help families contact the school.' },
+  ];
+
+  await prisma.websitePage.createMany({
+    data: pages.map((page) => ({
+      schoolId,
+      ...page,
+      blocks: [],
+      publishedAt: page.status === 'published' ? new Date() : null,
+    })),
+    skipDuplicates: true,
+  });
+};
+
+exports.getWebsite = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    await seedDefaultPages(schoolId);
+    const [settings, pages, posts, media] = await Promise.all([
+      getOrCreateSettings(schoolId),
+      prisma.websitePage.findMany({ where: { schoolId }, orderBy: [{ slug: 'asc' }] }),
+      prisma.websitePost.findMany({ where: { schoolId }, include: postInclude, orderBy: { updatedAt: 'desc' } }),
+      prisma.websiteMedia.findMany({ where: { schoolId }, orderBy: { createdAt: 'desc' }, take: 60 }),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        settings: serializeSettings(settings),
+        pages: pages.map(serializePage),
+        posts: posts.map(serializePost),
+        media: media.map(serializeMedia),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.updateSettings = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const payload = {};
+    const fields = ['headline', 'intro', 'primaryAction', 'announcement', 'facebook', 'instagram', 'x', 'metaTitle', 'metaDescription'];
+    fields.forEach((field) => {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) payload[field] = req.body[field] || '';
+    });
+    if (Object.prototype.hasOwnProperty.call(req.body, 'isPublished')) payload.isPublished = Boolean(req.body.isPublished);
+    if (req.body.templateId && allowedTemplates.has(req.body.templateId)) payload.templateId = req.body.templateId;
+
+    const school = await prisma.school.findUnique({ where: { id: schoolId } });
+    const settings = await prisma.websiteSettings.upsert({
+      where: { schoolId },
+      create: { ...defaultSettingsFor(school || { id: schoolId, name: '' }), ...payload },
+      update: payload,
+      include: settingsInclude,
+    });
+
+    await createAuditLog(req, 'UPDATE_WEBSITE_SETTINGS', {
+      isPublished: settings.isPublished,
+      templateId: settings.templateId,
+    });
+
+    res.status(200).json({ success: true, data: serializeSettings(settings), message: 'Website settings updated' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.savePage = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const status = allowedStatuses.has(req.body.status) ? req.body.status : 'draft';
+    const data = {
+      schoolId,
+      title: req.body.title,
+      slug: normalizeSlug(req.body.slug),
+      summary: req.body.summary || '',
+      blocks: Array.isArray(req.body.blocks) ? req.body.blocks : [],
+      status,
+      publishedAt: status === 'published' ? new Date() : null,
+    };
+
+    const page = req.params.id
+      ? await prisma.websitePage.updateMany({ where: { id: req.params.id, schoolId }, data }).then(async (result) => {
+          if (!result.count) return null;
+          return prisma.websitePage.findFirst({ where: { id: req.params.id, schoolId } });
+        })
+      : await prisma.websitePage.create({ data });
+
+    if (!page) return res.status(404).json({ success: false, error: 'Website page not found' });
+
+    await createAuditLog(req, req.params.id ? 'UPDATE_WEBSITE_PAGE' : 'CREATE_WEBSITE_PAGE', {
+      pageId: page.id,
+      slug: page.slug,
+      status: page.status,
+    });
+
+    res.status(req.params.id ? 200 : 201).json({ success: true, data: serializePage(page), message: 'Website page saved' });
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ success: false, error: 'A website page already uses this slug' });
+    }
+    next(err);
+  }
+};
+
+exports.deletePage = async (req, res, next) => {
+  try {
+    const result = await prisma.websitePage.deleteMany({ where: { id: req.params.id, schoolId: req.user.schoolId } });
+    if (!result.count) return res.status(404).json({ success: false, error: 'Website page not found' });
+    await createAuditLog(req, 'DELETE_WEBSITE_PAGE', { pageId: req.params.id });
+    res.status(200).json({ success: true, message: 'Website page deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.savePost = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const status = allowedStatuses.has(req.body.status) ? req.body.status : 'draft';
+    const slug = req.body.slug ? postSlugFrom(req.body.slug) : postSlugFrom(req.body.title);
+    const data = {
+      schoolId,
+      title: req.body.title,
+      slug,
+      category: req.body.category || 'News',
+      excerpt: req.body.excerpt || '',
+      content: req.body.content || {},
+      contentHtml: req.body.contentHtml || '',
+      featuredImageUrl: req.body.featuredImageUrl || null,
+      status,
+      publishedAt: status === 'published' ? new Date() : null,
+    };
+
+    const post = req.params.id
+      ? await prisma.websitePost.updateMany({ where: { id: req.params.id, schoolId }, data }).then(async (result) => {
+          if (!result.count) return null;
+          return prisma.websitePost.findFirst({ where: { id: req.params.id, schoolId }, include: postInclude });
+        })
+      : await prisma.websitePost.create({ data: { ...data, authorId: getUserId(req) }, include: postInclude });
+
+    if (!post) return res.status(404).json({ success: false, error: 'Website article not found' });
+
+    await createAuditLog(req, req.params.id ? 'UPDATE_WEBSITE_POST' : 'CREATE_WEBSITE_POST', {
+      postId: post.id,
+      slug: post.slug,
+      status: post.status,
+    });
+
+    res.status(req.params.id ? 200 : 201).json({ success: true, data: serializePost(post), message: 'Website article saved' });
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ success: false, error: 'A website article already uses this slug' });
+    }
+    next(err);
+  }
+};
+
+exports.deletePost = async (req, res, next) => {
+  try {
+    const result = await prisma.websitePost.deleteMany({ where: { id: req.params.id, schoolId: req.user.schoolId } });
+    if (!result.count) return res.status(404).json({ success: false, error: 'Website article not found' });
+    await createAuditLog(req, 'DELETE_WEBSITE_POST', { postId: req.params.id });
+    res.status(200).json({ success: true, message: 'Website article deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.uploadMedia = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    if (!req.file) return res.status(400).json({ success: false, error: 'Please select an image to upload' });
+    if (!req.file.mimetype || !req.file.mimetype.startsWith('image/')) {
+      return res.status(400).json({ success: false, error: 'Only image uploads are supported' });
+    }
+
+    const extension = req.file.originalname?.includes('.') ? req.file.originalname.split('.').pop().toLowerCase() : 'jpg';
+    const purpose = req.body.purpose || 'general';
+    const uploaded = await uploadBuffer({
+      bucket: buckets.websiteMedia,
+      objectPath: `schools/${schoolId}/website/${purpose}/${Date.now()}-${slugify(req.file.originalname || `image.${extension}`)}`,
+      buffer: req.file.buffer,
+      contentType: req.file.mimetype,
+      upsert: false,
+    });
+
+    const media = await prisma.websiteMedia.create({
+      data: {
+        schoolId,
+        uploadedById: getUserId(req),
+        name: req.file.originalname || `website-image.${extension}`,
+        type: 'image',
+        purpose,
+        path: uploaded.path,
+        publicUrl: uploaded.publicUrl,
+        altText: req.body.altText || '',
+        fileSize: req.file.size || 0,
+        contentType: req.file.mimetype,
+      },
+    });
+
+    await createAuditLog(req, 'UPLOAD_WEBSITE_MEDIA', {
+      mediaId: media.id,
+      purpose: media.purpose,
+      fileSize: media.fileSize,
+    });
+
+    res.status(201).json({ success: true, data: serializeMedia(media), message: 'Website image uploaded' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.getPublicWebsite = async (req, res, next) => {
+  try {
+    const schoolId = req.schoolId;
+    const [settings, pages, posts, media] = await Promise.all([
+      getOrCreateSettings(schoolId),
+      prisma.websitePage.findMany({ where: { schoolId, status: 'published' }, orderBy: [{ slug: 'asc' }] }),
+      prisma.websitePost.findMany({
+        where: { schoolId, status: 'published' },
+        include: postInclude,
+        orderBy: { publishedAt: 'desc' },
+        take: 20,
+      }),
+      prisma.websiteMedia.findMany({ where: { schoolId }, orderBy: { createdAt: 'desc' }, take: 30 }),
+    ]);
+
+    if (!settings.isPublished) {
+      return res.status(404).json({ success: false, error: 'This school website is not published yet' });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        settings: serializeSettings(settings),
+        pages: pages.map(serializePage),
+        posts: posts.map(serializePost),
+        media: media.map(serializeMedia),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};

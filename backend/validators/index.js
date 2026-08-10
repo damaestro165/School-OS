@@ -27,6 +27,9 @@ const allowedPaymentMethods = ['Cash', 'Bank Transfer', 'POS', 'Cheque'];
 const allowedAnnouncementPriorities = ['general', 'important', 'urgent'];
 const allowedAnnouncementAudiences = ['all', 'staff', 'students'];
 const allowedClassLevels = ['Nursery', 'Primary', 'Junior Secondary', 'Senior Secondary'];
+const allowedWebsiteTemplates = ['classic', 'modern', 'community'];
+const allowedWebsiteStatuses = ['draft', 'published'];
+const allowedWebsitePurposes = ['general', 'hero', 'gallery', 'principal', 'blog', 'page'];
 
 const isAcademicSessionName = (value = '') => {
   const session = String(value).trim();
@@ -333,6 +336,44 @@ const announcementValidators = {
   idParam: [idParam('id', 'Announcement ID')],
 };
 
+const websiteValidators = {
+  updateSettings: [
+    body('templateId').optional({ values: 'falsy' }).isIn(allowedWebsiteTemplates).withMessage('Website template is invalid'),
+    body('isPublished').optional().isBoolean().withMessage('isPublished must be true or false'),
+    body('headline').optional({ values: 'falsy' }).trim().isLength({ max: 180 }).withMessage('Headline must be 180 characters or fewer'),
+    body('intro').optional({ values: 'falsy' }).trim().isLength({ max: 1000 }).withMessage('Intro text must be 1000 characters or fewer'),
+    body('primaryAction').optional({ values: 'falsy' }).trim().isLength({ max: 80 }).withMessage('Primary action must be 80 characters or fewer'),
+    body('announcement').optional({ values: 'falsy' }).trim().isLength({ max: 240 }).withMessage('Announcement must be 240 characters or fewer'),
+    body('facebook').optional({ values: 'falsy' }).trim().isLength({ max: 240 }).withMessage('Facebook URL is too long'),
+    body('instagram').optional({ values: 'falsy' }).trim().isLength({ max: 240 }).withMessage('Instagram URL is too long'),
+    body('x').optional({ values: 'falsy' }).trim().isLength({ max: 240 }).withMessage('X URL is too long'),
+    body('metaTitle').optional({ values: 'falsy' }).trim().isLength({ max: 120 }).withMessage('Meta title must be 120 characters or fewer'),
+    body('metaDescription').optional({ values: 'falsy' }).trim().isLength({ max: 220 }).withMessage('Meta description must be 220 characters or fewer'),
+  ],
+  savePage: [
+    body('title').trim().notEmpty().withMessage('Page title is required').isLength({ max: 120 }).withMessage('Page title must be 120 characters or fewer'),
+    body('slug').trim().notEmpty().withMessage('Page slug is required').matches(/^\/?[a-z0-9-]+(?:\/[a-z0-9-]+)*$|^\/$/).withMessage('Page slug is invalid'),
+    body('summary').optional({ values: 'falsy' }).trim().isLength({ max: 320 }).withMessage('Page summary must be 320 characters or fewer'),
+    body('blocks').optional().isArray().withMessage('Page blocks must be an array'),
+    body('status').optional({ values: 'falsy' }).isIn(allowedWebsiteStatuses).withMessage('Page status is invalid'),
+  ],
+  savePost: [
+    body('title').trim().notEmpty().withMessage('Article title is required').isLength({ max: 160 }).withMessage('Article title must be 160 characters or fewer'),
+    body('slug').optional({ values: 'falsy' }).trim().matches(/^[a-z0-9-]+$/).withMessage('Article slug is invalid'),
+    body('category').optional({ values: 'falsy' }).trim().isLength({ max: 60 }).withMessage('Category must be 60 characters or fewer'),
+    body('excerpt').optional({ values: 'falsy' }).trim().isLength({ max: 500 }).withMessage('Excerpt must be 500 characters or fewer'),
+    body('content').optional().isObject().withMessage('Article content must be an editor document'),
+    body('contentHtml').optional({ values: 'falsy' }).isString().withMessage('Article HTML must be text'),
+    body('featuredImageUrl').optional({ values: 'falsy' }).trim().isURL().withMessage('Featured image URL is invalid'),
+    body('status').optional({ values: 'falsy' }).isIn(allowedWebsiteStatuses).withMessage('Article status is invalid'),
+  ],
+  mediaMeta: [
+    body('purpose').optional({ values: 'falsy' }).isIn(allowedWebsitePurposes).withMessage('Media purpose is invalid'),
+    body('altText').optional({ values: 'falsy' }).trim().isLength({ max: 180 }).withMessage('Alt text must be 180 characters or fewer'),
+  ],
+  idParam: [idParam('id', 'Website item ID')],
+};
+
 module.exports = {
   announcementValidators,
   attendanceValidators,
@@ -343,4 +384,5 @@ module.exports = {
   setupValidators,
   studentValidators,
   teacherValidators,
+  websiteValidators,
 };

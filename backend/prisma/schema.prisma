@@ -113,6 +113,10 @@ model School {
   users                  User[]
   auditLogs              AuditLog[]
   notifications          Notification[]
+  websiteSettings        WebsiteSettings?
+  websitePages           WebsitePage[]
+  websitePosts           WebsitePost[]
+  websiteMedia           WebsiteMedia[]
 
   @@index([currentSessionId])
 }
@@ -197,6 +201,8 @@ model User {
   notifications          Notification[]           @relation("UserNotifications")
   resultScoresEntered    ResultScore[]
   resultsApproved        Result[]                 @relation("ResultApprovedBy")
+  websitePostsAuthored   WebsitePost[]            @relation("WebsitePostAuthor")
+  websiteMediaUploaded   WebsiteMedia[]           @relation("WebsiteMediaUploader")
   school                 School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   studentRecord          Student?                 @relation("UserStudentRecord", fields: [studentRecordId], references: [id], onDelete: SetNull)
   studentProfile         Student?                 @relation("StudentUserAccount")
@@ -509,6 +515,88 @@ model Notification {
   user      User     @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([schoolId, userId, isRead, createdAt(sort: Desc)])
+}
+
+model WebsiteSettings {
+  id              String   @id @default(cuid())
+  schoolId        String   @unique
+  templateId      String   @default("modern")
+  isPublished     Boolean  @default(false)
+  headline        String   @default("")
+  intro           String   @default("")
+  primaryAction   String   @default("Apply for admission")
+  announcement    String   @default("")
+  facebook        String   @default("")
+  instagram       String   @default("")
+  x               String   @default("")
+  metaTitle       String   @default("")
+  metaDescription String   @default("")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, isPublished])
+}
+
+model WebsitePage {
+  id          String    @id @default(cuid())
+  schoolId    String
+  title       String
+  slug        String
+  summary     String    @default("")
+  blocks      Json      @default("[]")
+  status      String    @default("draft")
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, slug])
+  @@index([schoolId, status, updatedAt(sort: Desc)])
+}
+
+model WebsitePost {
+  id              String    @id @default(cuid())
+  schoolId        String
+  authorId        String?
+  title           String
+  slug            String
+  category        String    @default("News")
+  excerpt         String    @default("")
+  content         Json      @default("{}")
+  contentHtml     String    @default("")
+  featuredImageUrl String?
+  status          String    @default("draft")
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  author          User?     @relation("WebsitePostAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  school          School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, slug])
+  @@index([schoolId, status, publishedAt(sort: Desc)])
+  @@index([authorId])
+}
+
+model WebsiteMedia {
+  id          String   @id @default(cuid())
+  schoolId    String
+  uploadedById String?
+  name        String
+  type        String   @default("image")
+  purpose     String   @default("general")
+  path        String
+  publicUrl   String
+  altText     String   @default("")
+  fileSize    Int      @default(0)
+  contentType String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  uploadedBy  User?    @relation("WebsiteMediaUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([schoolId, createdAt(sort: Desc)])
+  @@index([uploadedById])
 }
 
 model TimetableEntry {

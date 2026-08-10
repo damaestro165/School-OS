@@ -20,6 +20,7 @@ import Results from './pages/Dashboard/Results';
 import Reports from './pages/Dashboard/Reports';
 import Announcements from './pages/Dashboard/Announcements';
 import Settings from './pages/Dashboard/Settings';
+import Website from './pages/Dashboard/Website';
 import AccountSecurity from './pages/Dashboard/AccountSecurity';
 import { Toaster } from './components/ui/toaster';
 import useAuthStore from './store/authStore';
@@ -83,6 +84,7 @@ export default function App() {
             <Route path="results" element={<RoleRoute allow={['teacher', 'admin']}><Results /></RoleRoute>} />
             <Route path="reports" element={<RoleRoute allow={['admin']}><Reports /></RoleRoute>} />
             <Route path="announcements" element={<Announcements />} />
+            <Route path="website" element={<RoleRoute allow={['admin']}><Website /></RoleRoute>} />
             <Route path="settings" element={<RoleRoute allow={['admin']}><Settings /></RoleRoute>} />
           </Route>
 

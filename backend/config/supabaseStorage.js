@@ -15,6 +15,7 @@ const buckets = {
   schoolAssets: getBucketName('SUPABASE_STORAGE_SCHOOL_BUCKET', 'school-assets'),
   studentPhotos: getBucketName('SUPABASE_STORAGE_STUDENT_BUCKET', 'student-photos'),
   staffDocuments: getBucketName('SUPABASE_STORAGE_DOCUMENT_BUCKET', 'staff-documents'),
+  websiteMedia: getBucketName('SUPABASE_STORAGE_WEBSITE_BUCKET', 'website-media'),
 };
 
 let supabase = null;
