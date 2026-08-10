@@ -422,20 +422,53 @@ export default function Website() {
                 </div>
                 <Palette className="text-blue-500" size={22} />
               </div>
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                 {templates.map((template) => {
                   const isSelected = settings.templateId === template.id;
+                  const previewGradients = {
+                    classic: 'from-amber-900 via-amber-950 to-stone-900 border-amber-300',
+                    modern: 'from-slate-900 via-blue-950 to-indigo-950 border-blue-300',
+                    community: 'from-teal-800 via-teal-900 to-emerald-950 border-teal-300',
+                  };
                   return (
-                    <button key={template.id} type="button" onClick={() => selectTemplate(template.id)} className={`text-left rounded-xl border p-4 transition-all ${isSelected ? 'border-blue-300 bg-blue-50 shadow-sm' : 'border-slate-100 bg-white hover:border-slate-200'}`}>
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => selectTemplate(template.id)}
+                      className={`group relative text-left rounded-2xl border p-5 transition-all ${
+                        isSelected
+                          ? 'border-blue-500 bg-blue-50/60 shadow-md ring-2 ring-blue-500/20'
+                          : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'
+                      }`}
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="font-bold text-slate-900">{template.name}</p>
-                          <p className="mt-1 text-xs font-semibold text-slate-400">{template.tone}</p>
+                          <p className="font-heading font-extrabold text-slate-900">{template.name}</p>
+                          <span className="mt-1 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
+                            {template.tone}
+                          </span>
                         </div>
-                        {isSelected ? <CheckCircle2 className="text-blue-600" size={20} /> : null}
+                        {isSelected ? (
+                          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
+                            <CheckCircle2 size={18} />
+                          </div>
+                        ) : null}
                       </div>
-                      <div className="mt-4 aspect-[16/9] rounded-lg border border-slate-100 bg-gradient-to-br from-slate-100 via-white to-blue-50" />
-                      <p className="mt-4 text-sm text-slate-600">{template.description}</p>
+
+                      {/* Visual Template Preview Banner */}
+                      <div className={`mt-4 aspect-[16/9] overflow-hidden rounded-xl border bg-gradient-to-br p-3 shadow-inner ${previewGradients[template.id]}`}>
+                        <div className="h-2 w-1/3 rounded-full bg-white/30" />
+                        <div className="mt-3 space-y-1.5">
+                          <div className="h-3 w-3/4 rounded-md bg-white/90" />
+                          <div className="h-2 w-1/2 rounded-md bg-white/40" />
+                        </div>
+                        <div className="mt-4 flex gap-2">
+                          <div className="h-5 w-14 rounded-md bg-white/20" />
+                          <div className="h-5 w-10 rounded-md bg-white/10" />
+                        </div>
+                      </div>
+
+                      <p className="mt-4 text-xs leading-relaxed text-slate-600">{template.description}</p>
                     </button>
                   );
                 })}
