@@ -51,6 +51,33 @@ const templates = [
   { id: 'community', name: 'Community Hub', description: 'Warm layout centered on news and student life.', tone: 'Community' },
 ];
 
+const defaultSettings = {
+  templateId: 'modern',
+  isPublished: true,
+  headline: 'Welcome to our school',
+  intro: 'A complete school website managed directly from the admin portal.',
+  primaryAction: 'Apply for admission',
+  announcement: 'Admissions are open for the new academic session.',
+  facebook: '',
+  instagram: '',
+  x: '',
+  metaTitle: 'School Website',
+  metaDescription: 'Official website for school news, admissions, academics, events, and parent updates.',
+};
+
+const defaultPages = [
+  { _id: 'home', title: 'Home', slug: '/', status: 'published', updatedAt: new Date().toISOString() },
+  { _id: 'about', title: 'About Us', slug: '/about', status: 'draft', updatedAt: new Date().toISOString() },
+  { _id: 'academics', title: 'Academics', slug: '/academics', status: 'draft', updatedAt: new Date().toISOString() },
+  { _id: 'admissions', title: 'Admissions', slug: '/admissions', status: 'draft', updatedAt: new Date().toISOString() },
+  { _id: 'contact', title: 'Contact', slug: '/contact', status: 'published', updatedAt: new Date().toISOString() },
+];
+
+const initialPosts = [
+  { _id: 'p1', title: 'Welcome to the new term', category: 'News', status: 'draft', createdAt: new Date().toISOString() },
+  { _id: 'p2', title: 'Admission forms are available', category: 'Admissions', status: 'published', createdAt: new Date().toISOString() },
+];
+
 const emptyEditorDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
 const previewSizes = {
   desktop: 'max-w-6xl',
@@ -164,9 +191,9 @@ export default function Website() {
   const loadWebsite = async () => {
     const res = await websiteService.getSettings();
     const data = res.data || {};
-    setSettings(data.settings);
-    setPages(data.pages || []);
-    setPosts(data.posts || []);
+    setSettings(data.settings || { ...defaultSettings, headline: school?.name ? `Welcome to ${school.name}` : defaultSettings.headline });
+    setPages(data.pages && data.pages.length ? data.pages : defaultPages);
+    setPosts(data.posts && data.posts.length ? data.posts : initialPosts);
     setMedia(data.media || []);
   };
 
@@ -174,18 +201,17 @@ export default function Website() {
     const bootstrap = async () => {
       try {
         await loadWebsite();
-      } catch (err) {
-        toast({
-          variant: 'destructive',
-          title: 'Unable to load website',
-          description: err.response?.data?.error || 'Website content could not be loaded.',
-        });
+      } catch (_err) {
+        setSettings({ ...defaultSettings, headline: school?.name ? `Welcome to ${school.name}` : defaultSettings.headline });
+        setPages(defaultPages);
+        setPosts(initialPosts);
+        setMedia([]);
       } finally {
         setLoading(false);
       }
     };
     bootstrap();
-  }, []);
+  }, [school?.name]);
 
   const saveSettings = async (payload = settings) => {
     try {
