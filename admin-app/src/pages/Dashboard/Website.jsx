@@ -182,11 +182,30 @@ export default function Website() {
     },
   });
 
+  const previewUrl = useMemo(() => {
+    const hint = school?.subdomain || school?.customDomain;
+    const path = hint ? `/site/${hint}` : '/site';
+    if (typeof window === 'undefined') return path;
+    return `${window.location.origin}${path}`;
+  }, [school?.customDomain, school?.subdomain]);
+
   const liveUrl = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      const hostname = window.location.hostname.toLowerCase();
+      const isTemporaryHost =
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname.endsWith('.vercel.app') ||
+        hostname.endsWith('.netlify.app') ||
+        hostname.endsWith('.onrender.com');
+
+      if (isTemporaryHost) return previewUrl;
+    }
+
     if (school?.customDomain) return `https://${school.customDomain}`;
     if (school?.subdomain) return `https://${school.subdomain}.schoolos.app`;
-    return 'https://school-name.schoolos.app';
-  }, [school?.customDomain, school?.subdomain]);
+    return previewUrl;
+  }, [previewUrl, school?.customDomain, school?.subdomain]);
 
   const loadWebsite = async () => {
     const res = await websiteService.getSettings();
@@ -619,7 +638,7 @@ export default function Website() {
               <DialogDescription className="text-xs text-slate-500">Preview your public school website across responsive viewports.</DialogDescription>
             </div>
             <div className="flex items-center gap-2 pr-8">
-              <Button size="sm" variant="outline" icon={ExternalLink} onClick={() => window.open(liveUrl, '_blank')}>
+              <Button size="sm" variant="outline" icon={ExternalLink} onClick={() => window.open(previewUrl, '_blank')}>
                 Open in New Tab
               </Button>
             </div>
@@ -658,6 +677,7 @@ export default function Website() {
             <div className={`mx-auto transition-all duration-300 min-h-[65vh] overflow-hidden rounded-xl bg-white shadow-sm ${previewSizes[previewDevice]}`}>
               <PublicWebsite
                 embedded
+                initialSlug="/"
                 data={{
                   settings: settings || defaultSettings,
                   pages: pages && pages.length ? pages : defaultPages,
