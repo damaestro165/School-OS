@@ -15,26 +15,21 @@ import {
   LayoutTemplate,
   Link,
   List,
-  Monitor,
   Newspaper,
   Palette,
   Plus,
   Quote,
   Save,
   Search,
-  Smartphone,
-  Tablet,
   Trash2,
   Upload,
 } from 'lucide-react';
 import Input, { Select, Textarea } from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { toast } from '../../hooks/use-toast';
 import { websiteService } from '../../services';
 import useAuthStore from '../../store/authStore';
-import PublicWebsite from '../PublicWebsite';
 
 const tabs = [
   { id: 'overview', label: 'Overview', icon: Globe },
@@ -79,12 +74,6 @@ const initialPosts = [
 ];
 
 const emptyEditorDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
-const previewSizes = {
-  desktop: 'max-w-6xl',
-  tablet: 'max-w-3xl',
-  mobile: 'max-w-sm',
-};
-
 function statusVariant(status) {
   return status === 'published' ? 'success' : 'warning';
 }
@@ -148,8 +137,6 @@ export default function Website() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewDevice, setPreviewDevice] = useState('desktop');
   const [settings, setSettings] = useState(null);
   const [pages, setPages] = useState([]);
   const [posts, setPosts] = useState([]);
@@ -206,6 +193,17 @@ export default function Website() {
     if (school?.subdomain) return `https://${school.subdomain}.schoolos.app`;
     return previewUrl;
   }, [previewUrl, school?.customDomain, school?.subdomain]);
+
+  const openWebsitePreview = () => {
+    const previewWindow = window.open(previewUrl, '_blank', 'noopener,noreferrer');
+    if (!previewWindow) {
+      toast({
+        variant: 'destructive',
+        title: 'Preview blocked',
+        description: 'Allow pop-ups for this site, then try Preview again.',
+      });
+    }
+  };
 
   const loadWebsite = async () => {
     const res = await websiteService.getSettings();
@@ -363,7 +361,7 @@ export default function Website() {
           <p className="mt-1 max-w-3xl text-sm text-slate-500">Manage the public school website: templates, pages, images, blog posts, contact details, and publishing status.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" icon={ExternalLink} onClick={() => setPreviewOpen(true)}>Preview</Button>
+          <Button variant="outline" icon={ExternalLink} onClick={openWebsitePreview}>Preview</Button>
           <Button icon={Save} loading={saving} onClick={() => saveSettings()}>Save Draft</Button>
         </div>
       </div>
@@ -630,65 +628,6 @@ export default function Website() {
         </div>
       </section>
 
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-h-[92vh] max-w-7xl overflow-hidden p-4 sm:p-6">
-          <DialogHeader className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3">
-            <div>
-              <DialogTitle className="text-xl font-heading font-extrabold text-slate-900">Website Live Preview</DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">Preview your public school website across responsive viewports.</DialogDescription>
-            </div>
-            <div className="flex items-center gap-2 pr-8">
-              <Button size="sm" variant="outline" icon={ExternalLink} onClick={() => window.open(previewUrl, '_blank')}>
-                Open in New Tab
-              </Button>
-            </div>
-          </DialogHeader>
-
-          <div className="my-3 flex items-center justify-between">
-            <div className="flex gap-2">
-              {[
-                { id: 'desktop', label: 'Desktop', icon: Monitor },
-                { id: 'tablet', label: 'Tablet', icon: Tablet },
-                { id: 'mobile', label: 'Mobile', icon: Smartphone },
-              ].map((item) => {
-                const Icon = item.icon;
-                const active = previewDevice === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setPreviewDevice(item.id)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
-                      active ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    <Icon size={14} />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="text-xs font-medium text-slate-400">
-              Active Theme: <strong className="text-slate-700">{selectedTemplateData?.name || 'Modern Campus'}</strong>
-            </span>
-          </div>
-
-          <div className="max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-100 p-4">
-            <div className={`mx-auto transition-all duration-300 min-h-[65vh] overflow-hidden rounded-xl bg-white shadow-sm ${previewSizes[previewDevice]}`}>
-              <PublicWebsite
-                embedded
-                initialSlug="/"
-                data={{
-                  settings: settings || defaultSettings,
-                  pages: pages && pages.length ? pages : defaultPages,
-                  posts: posts && posts.length ? posts : initialPosts,
-                  media: media || [],
-                }}
-              />
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
