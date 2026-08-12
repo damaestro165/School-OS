@@ -419,3 +419,41 @@ exports.getPublicWebsite = async (req, res, next) => {
     next(err);
   }
 };
+
+exports.submitInquiry = async (req, res, next) => {
+  try {
+    const schoolId = req.schoolId;
+    if (!schoolId) {
+      return res.status(400).json({ success: false, error: 'School could not be identified' });
+    }
+
+    const { name, email, phone, subject, message } = req.body || {};
+    if (!name || !email || !message) {
+      return res.status(400).json({ success: false, error: 'Name, email, and message are required fields.' });
+    }
+
+    const adminUsers = await prisma.user.findMany({
+      where: { schoolId, role: 'ADMIN' },
+      select: { id: true },
+    });
+
+    if (adminUsers.length > 0) {
+      await prisma.notification.createMany({
+        data: adminUsers.map((user) => ({
+          schoolId,
+          userId: user.id,
+          title: `Website Inquiry: ${subject || 'General Contact Form'}`,
+          message: `From: ${name} <${email}> ${phone ? `(Phone: ${phone})` : ''}\n\n${message}`,
+        })),
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Thank you! Your message has been received and the administration will get back to you shortly.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+

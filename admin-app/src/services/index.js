@@ -136,6 +136,15 @@ export const websiteService = {
     const res = await api.get('/website/public', { params });
     return res.data;
   },
+  submitInquiry: async (data, schoolHint) => {
+    const params = {};
+    if (schoolHint) {
+      if (String(schoolHint).includes('.')) params.domain = schoolHint;
+      else params.subdomain = schoolHint;
+    }
+    const res = await api.post('/website/public/inquiry', data, { params });
+    return res.data;
+  },
 };
 
 export const resultService = {

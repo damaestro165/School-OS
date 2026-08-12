@@ -17,6 +17,7 @@ import {
   List,
   Newspaper,
   Palette,
+  Pencil,
   Plus,
   Quote,
   Save,
@@ -141,6 +142,10 @@ export default function Website() {
   const [pages, setPages] = useState([]);
   const [posts, setPosts] = useState([]);
   const [media, setMedia] = useState([]);
+
+  const [editingPageId, setEditingPageId] = useState(null);
+  const [editingPostId, setEditingPostId] = useState(null);
+
   const [pageDraft, setPageDraft] = useState({ title: '', slug: '', summary: '', status: 'draft' });
   const [postDraft, setPostDraft] = useState({
     title: '',
@@ -253,14 +258,36 @@ export default function Website() {
     await saveSettings({ ...settings, isPublished: !settings.isPublished });
   };
 
+  const startEditPage = (page) => {
+    setEditingPageId(page._id);
+    setPageDraft({
+      title: page.title,
+      slug: page.slug,
+      summary: page.summary || '',
+      status: page.status || 'draft',
+    });
+  };
+
+  const cancelEditPage = () => {
+    setEditingPageId(null);
+    setPageDraft({ title: '', slug: '', summary: '', status: 'draft' });
+  };
+
   const savePage = async (event) => {
     event.preventDefault();
     try {
       setSaving(true);
-      const res = await websiteService.createPage({ ...pageDraft, blocks: [] });
-      setPages((current) => [...current, res.data].sort((a, b) => a.slug.localeCompare(b.slug)));
-      setPageDraft({ title: '', slug: '', summary: '', status: 'draft' });
-      toast({ variant: 'success', title: 'Page saved', description: 'The website page was created.' });
+      if (editingPageId) {
+        const res = await websiteService.savePage(editingPageId, { ...pageDraft, blocks: [] });
+        setPages((current) => current.map((item) => (item._id === editingPageId ? res.data : item)).sort((a, b) => a.slug.localeCompare(b.slug)));
+        toast({ variant: 'success', title: 'Page updated', description: 'The website page was updated.' });
+        cancelEditPage();
+      } else {
+        const res = await websiteService.createPage({ ...pageDraft, blocks: [] });
+        setPages((current) => [...current, res.data].sort((a, b) => a.slug.localeCompare(b.slug)));
+        setPageDraft({ title: '', slug: '', summary: '', status: 'draft' });
+        toast({ variant: 'success', title: 'Page saved', description: 'The website page was created.' });
+      }
     } catch (err) {
       toast({ variant: 'destructive', title: 'Page save failed', description: err.response?.data?.error || 'The page could not be saved.' });
     } finally {
@@ -287,6 +314,30 @@ export default function Website() {
     }
   };
 
+  const startEditPost = (post) => {
+    setEditingPostId(post._id);
+    const draft = {
+      title: post.title,
+      slug: post.slug,
+      category: post.category || 'News',
+      excerpt: post.excerpt || '',
+      featuredImageUrl: post.featuredImageUrl || '',
+      status: post.status || 'draft',
+      content: post.content || emptyEditorDoc,
+      contentHtml: post.contentHtml || '',
+    };
+    setPostDraft(draft);
+    if (editor) {
+      editor.commands.setContent(post.contentHtml || post.content || emptyEditorDoc);
+    }
+  };
+
+  const cancelEditPost = () => {
+    setEditingPostId(null);
+    setPostDraft({ title: '', slug: '', category: 'News', excerpt: '', featuredImageUrl: '', status: 'draft', content: emptyEditorDoc, contentHtml: '' });
+    editor?.commands.setContent(emptyEditorDoc);
+  };
+
   const savePost = async (event) => {
     event.preventDefault();
     try {
@@ -296,11 +347,18 @@ export default function Website() {
         content: editor?.getJSON() || postDraft.content,
         contentHtml: editor?.getHTML() || postDraft.contentHtml,
       };
-      const res = await websiteService.createPost(payload);
-      setPosts((current) => [res.data, ...current]);
-      setPostDraft({ title: '', slug: '', category: 'News', excerpt: '', featuredImageUrl: '', status: 'draft', content: emptyEditorDoc, contentHtml: '' });
-      editor?.commands.setContent(emptyEditorDoc);
-      toast({ variant: 'success', title: 'Article saved', description: 'The article was added to the website.' });
+
+      if (editingPostId) {
+        const res = await websiteService.updatePost(editingPostId, payload);
+        setPosts((current) => current.map((item) => (item._id === editingPostId ? res.data : item)));
+        toast({ variant: 'success', title: 'Article updated', description: 'The article was updated successfully.' });
+        cancelEditPost();
+      } else {
+        const res = await websiteService.createPost(payload);
+        setPosts((current) => [res.data, ...current]);
+        cancelEditPost();
+        toast({ variant: 'success', title: 'Article saved', description: 'The article was added to the website.' });
+      }
     } catch (err) {
       toast({ variant: 'destructive', title: 'Article save failed', description: err.response?.data?.error || 'The article could not be saved.' });
     } finally {
@@ -496,7 +554,14 @@ export default function Website() {
           {activeTab === 'pages' ? (
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.75fr_1fr]">
               <form onSubmit={savePage} className="rounded-xl border border-slate-100 p-5">
-                <h2 className="text-lg font-heading font-extrabold text-slate-900">New Page</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-heading font-extrabold text-slate-900">{editingPageId ? 'Edit Page' : 'New Page'}</h2>
+                  {editingPageId ? (
+                    <button type="button" onClick={cancelEditPage} className="text-xs font-semibold text-slate-500 hover:text-slate-800">
+                      Cancel Edit
+                    </button>
+                  ) : null}
+                </div>
                 <div className="mt-4">
                   <Input label="Title" value={pageDraft.title} onChange={(event) => setPageDraft((current) => ({ ...current, title: event.target.value }))} required />
                   <Input label="Slug" value={pageDraft.slug} placeholder="/admissions" onChange={(event) => setPageDraft((current) => ({ ...current, slug: event.target.value }))} required />
@@ -506,7 +571,7 @@ export default function Website() {
                     <option value="published">Published</option>
                   </Select>
                 </div>
-                <Button type="submit" icon={Plus} loading={saving}>Create Page</Button>
+                <Button type="submit" icon={editingPageId ? Save : Plus} loading={saving}>{editingPageId ? 'Update Page' : 'Create Page'}</Button>
               </form>
               <section className="rounded-xl border border-slate-100">
                 {pages.map((page) => (
@@ -518,9 +583,10 @@ export default function Website() {
                       </div>
                       <p className="mt-1 text-sm text-slate-500">{page.slug} - {page.summary || 'No summary yet'}</p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => startEditPage(page)} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-blue-600" title="Edit Page"><Pencil size={16} /></button>
                       <Button size="sm" variant={page.status === 'published' ? 'outline' : 'primary'} onClick={() => updatePageStatus(page)}>{page.status === 'published' ? 'Draft' : 'Publish'}</Button>
-                      <button type="button" onClick={() => deletePage(page._id)} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-red-600"><Trash2 size={16} /></button>
+                      <button type="button" onClick={() => deletePage(page._id)} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-red-600" title="Delete Page"><Trash2 size={16} /></button>
                     </div>
                   </div>
                 ))}
@@ -559,7 +625,14 @@ export default function Website() {
           {activeTab === 'blog' ? (
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.9fr_1fr]">
               <form onSubmit={savePost} className="rounded-xl border border-slate-100 p-5">
-                <h2 className="text-lg font-heading font-extrabold text-slate-900">New Blog or Article</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-heading font-extrabold text-slate-900">{editingPostId ? 'Edit Article' : 'New Blog or Article'}</h2>
+                  {editingPostId ? (
+                    <button type="button" onClick={cancelEditPost} className="text-xs font-semibold text-slate-500 hover:text-slate-800">
+                      Cancel Edit
+                    </button>
+                  ) : null}
+                </div>
                 <div className="mt-4">
                   <Input label="Title" value={postDraft.title} onChange={(event) => setPostDraft((current) => ({ ...current, title: event.target.value }))} required />
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -574,8 +647,9 @@ export default function Website() {
                   <Textarea label="Excerpt" value={postDraft.excerpt} onChange={(event) => setPostDraft((current) => ({ ...current, excerpt: event.target.value }))} />
                   <RichTextEditor editor={editor} />
                 </div>
-                <div className="mt-4 flex justify-end">
-                  <Button type="submit" icon={Plus} loading={saving}>Add Article</Button>
+                <div className="mt-4 flex justify-end gap-2">
+                  {editingPostId ? <Button type="button" variant="outline" onClick={cancelEditPost}>Cancel</Button> : null}
+                  <Button type="submit" icon={editingPostId ? Save : Plus} loading={saving}>{editingPostId ? 'Update Article' : 'Add Article'}</Button>
                 </div>
               </form>
               <section className="rounded-xl border border-slate-100 p-5">
@@ -590,9 +664,10 @@ export default function Website() {
                         </div>
                         <p className="mt-1 text-sm text-slate-500">{post.category} - /blog/{post.slug}</p>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => startEditPost(post)} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-blue-600" title="Edit Article"><Pencil size={16} /></button>
                         <Button size="sm" variant={post.status === 'published' ? 'outline' : 'primary'} onClick={() => updatePostStatus(post)}>{post.status === 'published' ? 'Draft' : 'Publish'}</Button>
-                        <button type="button" onClick={() => deletePost(post._id)} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-red-600"><Trash2 size={16} /></button>
+                        <button type="button" onClick={() => deletePost(post._id)} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-red-600" title="Delete Article"><Trash2 size={16} /></button>
                       </div>
                     </div>
                   ))}

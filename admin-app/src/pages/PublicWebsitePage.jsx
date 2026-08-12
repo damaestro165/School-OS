@@ -97,5 +97,5 @@ export default function PublicWebsitePage() {
     );
   }
 
-  return <PublicWebsite data={data || {}} initialSlug={routeSlug} onNavigate={handleNavigate} />;
+  return <PublicWebsite data={data || {}} initialSlug={routeSlug} onNavigate={handleNavigate} schoolHint={schoolHint} />;
 }

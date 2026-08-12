@@ -11,6 +11,7 @@ const {
   getWebsite,
   savePage,
   savePost,
+  submitInquiry,
   updateSettings,
   uploadMedia,
 } = require('../controllers/websiteController');
@@ -19,6 +20,7 @@ const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.get('/public', detectSchool, getPublicWebsite);
+router.post('/public/inquiry', detectSchool, submitInquiry);
 
 router.use(protect, authorize('admin'));
 router.get('/', getWebsite);
