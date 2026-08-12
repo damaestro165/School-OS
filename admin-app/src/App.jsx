@@ -22,8 +22,24 @@ import Announcements from './pages/Dashboard/Announcements';
 import Settings from './pages/Dashboard/Settings';
 import Website from './pages/Dashboard/Website';
 import AccountSecurity from './pages/Dashboard/AccountSecurity';
+import PublicWebsitePage from './pages/PublicWebsitePage';
 import { Toaster } from './components/ui/toaster';
 import useAuthStore from './store/authStore';
+
+const PLATFORM_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'schoolos.app', 'www.schoolos.app']);
+const PLATFORM_SUFFIXES = ['.vercel.app', '.netlify.app', '.onrender.com', '.render.com', '.railway.app'];
+
+function normalizeHostname(value = '') {
+  return value.toLowerCase().trim().split(':')[0];
+}
+
+function isTenantHost() {
+  if (typeof window === 'undefined') return false;
+  const hostname = normalizeHostname(window.location.hostname);
+  if (PLATFORM_HOSTS.has(hostname) || hostname.endsWith('.localhost')) return false;
+  if (PLATFORM_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) return false;
+  return true;
+}
 
 function ProtectedRoute({ children }) {
   const token = useAuthStore((state) => state.token);
@@ -54,15 +70,25 @@ function DashboardHome() {
   return <AdminDashboard />;
 }
 
+function PublicHome() {
+  return isTenantHost() ? <PublicWebsitePage /> : <Landing />;
+}
+
+function PublicFallback() {
+  return isTenantHost() ? <PublicWebsitePage /> : <Navigate to="/dashboard" replace />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <>
         <Routes>
           {/* Public */}
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<PublicHome />} />
           <Route path="/login" element={<Login />} />
           <Route path="/setup" element={<SetupWizard />} />
+          <Route path="/site/:schoolHint/*" element={<PublicWebsitePage />} />
+          <Route path="/site/*" element={<PublicWebsitePage />} />
 
           {/* Dashboard with layout */}
           <Route path="/dashboard" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
@@ -89,7 +115,7 @@ export default function App() {
           </Route>
 
           {/* Default redirect */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<PublicFallback />} />
         </Routes>
         <Toaster />
       </>

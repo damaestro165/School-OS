@@ -227,6 +227,35 @@ export default function Finances() {
     () => students.find((student) => student._id === paymentForm.student) || null,
     [students, paymentForm.student]
   );
+  const selectedStudentFeeTotal = useMemo(() => {
+    if (!selectedPaymentStudent) return 0;
+
+    const selectedClassId = selectedPaymentStudent.class?._id || selectedPaymentStudent.class?.id;
+    return fees
+      .filter((fee) => {
+        const feeClassId = fee.class?._id || fee.class?.id;
+        const feeSessionId = fee.session?._id || fee.session?.id;
+        const matchesClass = selectedClassId && feeClassId === selectedClassId;
+        const matchesSession = !paymentForm.session || feeSessionId === paymentForm.session;
+        const matchesTerm = !paymentForm.term || fee.term === paymentForm.term;
+        return matchesClass && matchesSession && matchesTerm;
+      })
+      .reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
+  }, [fees, paymentForm.session, paymentForm.term, selectedPaymentStudent]);
+  const selectedStudentPaidTotal = useMemo(() => {
+    if (!selectedPaymentStudent) return 0;
+
+    return payments
+      .filter((payment) => {
+        const paymentStudentId = payment.student?._id || payment.student?.id || payment.student;
+        const paymentSessionId = payment.session?._id || payment.session?.id;
+        const matchesStudent = paymentStudentId === selectedPaymentStudent._id;
+        const matchesSession = !paymentForm.session || paymentSessionId === paymentForm.session;
+        const matchesTerm = !paymentForm.term || payment.term === paymentForm.term;
+        return matchesStudent && matchesSession && matchesTerm && payment.status !== 'reversed';
+      })
+      .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  }, [payments, paymentForm.session, paymentForm.term, selectedPaymentStudent]);
   const studentSuggestions = useMemo(() => {
     const query = studentSearch.trim().toLowerCase();
     if (!query) return students.slice(0, 8);

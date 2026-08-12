@@ -30,7 +30,7 @@ import {
 import Input, { Select, Textarea } from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { toast } from '../../hooks/use-toast';
 import { websiteService } from '../../services';
 import useAuthStore from '../../store/authStore';
@@ -612,23 +612,59 @@ export default function Website() {
       </section>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-h-[92vh] max-w-7xl overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Website Preview</DialogTitle>
+        <DialogContent className="max-h-[92vh] max-w-7xl overflow-hidden p-4 sm:p-6">
+          <DialogHeader className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3">
+            <div>
+              <DialogTitle className="text-xl font-heading font-extrabold text-slate-900">Website Live Preview</DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">Preview your public school website across responsive viewports.</DialogDescription>
+            </div>
+            <div className="flex items-center gap-2 pr-8">
+              <Button size="sm" variant="outline" icon={ExternalLink} onClick={() => window.open(liveUrl, '_blank')}>
+                Open in New Tab
+              </Button>
+            </div>
           </DialogHeader>
-          <div className="mb-3 flex gap-2">
-            {[
-              { id: 'desktop', icon: Monitor },
-              { id: 'tablet', icon: Tablet },
-              { id: 'mobile', icon: Smartphone },
-            ].map((item) => {
-              const Icon = item.icon;
-              return <Button key={item.id} size="sm" variant={previewDevice === item.id ? 'primary' : 'outline'} icon={Icon} onClick={() => setPreviewDevice(item.id)}>{item.id}</Button>;
-            })}
+
+          <div className="my-3 flex items-center justify-between">
+            <div className="flex gap-2">
+              {[
+                { id: 'desktop', label: 'Desktop', icon: Monitor },
+                { id: 'tablet', label: 'Tablet', icon: Tablet },
+                { id: 'mobile', label: 'Mobile', icon: Smartphone },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = previewDevice === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setPreviewDevice(item.id)}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                      active ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <Icon size={14} />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-xs font-medium text-slate-400">
+              Active Theme: <strong className="text-slate-700">{selectedTemplateData?.name || 'Modern Campus'}</strong>
+            </span>
           </div>
-          <div className="max-h-[72vh] overflow-auto bg-slate-100 p-4">
-            <div className={`mx-auto min-h-[70vh] overflow-hidden rounded-xl bg-white shadow-sm ${previewSizes[previewDevice]}`}>
-              <PublicWebsite embedded data={{ settings, pages: pages.filter((page) => page.status === 'published'), posts: posts.filter((post) => post.status === 'published'), media }} />
+
+          <div className="max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-100 p-4">
+            <div className={`mx-auto transition-all duration-300 min-h-[65vh] overflow-hidden rounded-xl bg-white shadow-sm ${previewSizes[previewDevice]}`}>
+              <PublicWebsite
+                embedded
+                data={{
+                  settings: settings || defaultSettings,
+                  pages: pages && pages.length ? pages : defaultPages,
+                  posts: posts && posts.length ? posts : initialPosts,
+                  media: media || [],
+                }}
+              />
             </div>
           </div>
         </DialogContent>

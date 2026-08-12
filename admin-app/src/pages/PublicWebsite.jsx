@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -21,9 +21,16 @@ import {
   X,
 } from 'lucide-react';
 
-export default function PublicWebsite({ data = {}, embedded = false }) {
+const normalizeSlug = (value = '') => {
+  const cleaned = String(value || '').replace(/^\/+|\/+$/g, '');
+  return cleaned ? `/${cleaned}` : '/';
+};
+
+const pageKey = (page) => normalizeSlug(page.slug || page.id || page._id || '');
+
+export default function PublicWebsite({ data = {}, embedded = false, initialSlug = '/', onNavigate }) {
   const { settings = {}, pages = [], posts = [], media = [] } = data;
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(normalizeSlug(initialSlug));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const templateId = settings.templateId || 'modern';
@@ -45,6 +52,21 @@ export default function PublicWebsite({ data = {}, embedded = false }) {
     ]),
     [pages]
   );
+
+  useEffect(() => {
+    setActiveTab(normalizeSlug(initialSlug));
+  }, [initialSlug]);
+
+  const activePage = useMemo(
+    () => publishedPages.find((page) => pageKey(page) === activeTab) || publishedPages[0],
+    [activeTab, publishedPages]
+  );
+
+  const handlePageSelect = (page) => {
+    const nextSlug = pageKey(page);
+    setActiveTab(nextSlug);
+    onNavigate?.(nextSlug);
+  };
 
   const publishedPosts = useMemo(
     () => (posts.length ? posts : [
@@ -116,9 +138,9 @@ export default function PublicWebsite({ data = {}, embedded = false }) {
               <button
                 key={page.id || page._id || page.slug}
                 type="button"
-                onClick={() => setActiveTab(page.id || page._id || page.slug)}
+                onClick={() => handlePageSelect(page)}
                 className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-all ${
-                  activeTab === (page.id || page._id || page.slug)
+                  activeTab === pageKey(page)
                     ? templateId === 'classic'
                       ? 'bg-amber-100/80 text-amber-900 font-bold'
                       : templateId === 'community'
@@ -148,7 +170,7 @@ export default function PublicWebsite({ data = {}, embedded = false }) {
                 key={page.id || page._id || page.slug}
                 type="button"
                 onClick={() => {
-                  setActiveTab(page.id || page._id || page.slug);
+                  handlePageSelect(page);
                   setMobileMenuOpen(false);
                 }}
                 className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
@@ -329,6 +351,17 @@ export default function PublicWebsite({ data = {}, embedded = false }) {
           </div>
         </div>
       </section>
+
+      {activePage?.summary && activePage.slug !== '/' ? (
+        <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+          <div className="max-w-3xl">
+            <h2 className={`text-2xl font-extrabold ${templateId === 'classic' ? 'font-serif text-amber-950' : 'font-heading text-slate-900'}`}>
+              {activePage.title}
+            </h2>
+            <p className="mt-3 text-base leading-7 text-slate-600">{activePage.summary}</p>
+          </div>
+        </section>
+      ) : null}
 
       {/* News & Articles Section */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
