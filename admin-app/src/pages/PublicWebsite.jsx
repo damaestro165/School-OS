@@ -9,6 +9,7 @@ import {
   Facebook,
   GraduationCap,
   Heart,
+  Image,
   Instagram,
   Mail,
   MapPin,
@@ -37,12 +38,27 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedPost, setSelectedPost] = useState(null);
   const [admissionModalOpen, setAdmissionModalOpen] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState(null);
 
   // Contact / Inquiry state
   const [inquiryForm, setInquiryForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
   const [inquirySubmitting, setInquirySubmitting] = useState(false);
   const [inquirySuccess, setInquirySuccess] = useState('');
   const [inquiryError, setInquiryError] = useState('');
+
+  // Admission Application state
+  const [admissionForm, setAdmissionForm] = useState({
+    studentName: '',
+    classApplied: '',
+    parentName: '',
+    parentPhone: '',
+    parentEmail: '',
+    previousSchool: '',
+    notes: '',
+  });
+  const [admissionSubmitting, setAdmissionSubmitting] = useState(false);
+  const [admissionSuccess, setAdmissionSuccess] = useState('');
+  const [admissionError, setAdmissionError] = useState('');
 
   const templateId = settings.templateId || 'modern';
   const schoolName = settings.school?.name || settings.headline || 'Our School';
@@ -93,6 +109,30 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
       setInquiryError(err.response?.data?.error || 'Failed to submit inquiry. Please try again.');
     } finally {
       setInquirySubmitting(false);
+    }
+  };
+
+  const handleAdmissionSubmit = async (e) => {
+    e.preventDefault();
+    setAdmissionSubmitting(true);
+    setAdmissionSuccess('');
+    setAdmissionError('');
+    try {
+      const hint = schoolHint || settings.school?.subdomain || settings.school?.customDomain || '';
+      const payload = {
+        name: `${admissionForm.parentName} (Parent of ${admissionForm.studentName})`,
+        email: admissionForm.parentEmail,
+        phone: admissionForm.parentPhone,
+        subject: `Admission Application: ${admissionForm.studentName} (${admissionForm.classApplied || 'General'})`,
+        message: `Student: ${admissionForm.studentName}\nClass/Level Applied: ${admissionForm.classApplied || 'Not specified'}\nParent/Guardian: ${admissionForm.parentName}\nPrevious School: ${admissionForm.previousSchool || 'N/A'}\nAdditional Notes: ${admissionForm.notes || 'None'}`,
+      };
+      const response = await websiteService.submitInquiry(payload, hint);
+      setAdmissionSuccess(response.message || 'Application submitted successfully! The admissions officer will contact you shortly.');
+      setAdmissionForm({ studentName: '', classApplied: '', parentName: '', parentPhone: '', parentEmail: '', previousSchool: '', notes: '' });
+    } catch (err) {
+      setAdmissionError(err.response?.data?.error || 'Failed to submit application. Please try again.');
+    } finally {
+      setAdmissionSubmitting(false);
     }
   };
 
@@ -185,12 +225,16 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
             ))}
             <button
               type="button"
-              onClick={() => setAdmissionModalOpen(true)}
+              onClick={() => {
+                setAdmissionSuccess('');
+                setAdmissionError('');
+                setAdmissionModalOpen(true);
+              }}
               className={`ml-2 rounded-lg px-4 py-2 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 ${
                 templateId === 'classic' ? 'bg-amber-800 hover:bg-amber-900' : templateId === 'community' ? 'bg-teal-700 hover:bg-teal-800' : 'bg-blue-600 hover:bg-blue-700'
               }`}
             >
-              Admissions
+              Apply for Admission
             </button>
           </nav>
 
@@ -221,6 +265,8 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
             <button
               type="button"
               onClick={() => {
+                setAdmissionSuccess('');
+                setAdmissionError('');
                 setAdmissionModalOpen(true);
                 setMobileMenuOpen(false);
               }}
@@ -537,6 +583,41 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
         </section>
       ) : null}
 
+      {/* Campus Gallery Section (shown if media exists) */}
+      {media.length > 0 ? (
+        <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+          <div className="mb-6 flex items-center justify-between">
+            <div>
+              <h2 className={`text-2xl font-extrabold ${templateId === 'classic' ? 'font-serif text-amber-950' : 'font-heading text-slate-900'}`}>
+                Campus Life & Gallery
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">Explore facilities, learning centers, and vibrant student activities.</p>
+            </div>
+            <div className="flex items-center gap-1 text-xs font-bold text-blue-600">
+              <Image size={16} /> {media.length} Photos
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {media.slice(0, 12).map((item) => (
+              <div
+                key={item._id}
+                onClick={() => setLightboxImage(item)}
+                className="group relative aspect-square cursor-pointer overflow-hidden rounded-xl border border-slate-100 bg-slate-100 shadow-sm"
+              >
+                <img
+                  src={item.publicUrl}
+                  alt={item.altText || item.name}
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
+                />
+                <div className="absolute inset-0 bg-slate-900/30 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center text-white">
+                  <span className="text-xs font-bold">View</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {/* News & Articles Section */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
         <div className="mb-8 flex items-center justify-between">
@@ -623,10 +704,27 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
         </div>
       ) : null}
 
-      {/* Admission Information Modal */}
+      {/* Photo Lightbox Modal */}
+      {lightboxImage ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl bg-black">
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              className="absolute right-3 top-3 z-10 rounded-full bg-black/60 p-2 text-white hover:bg-black"
+            >
+              <X size={20} />
+            </button>
+            <img src={lightboxImage.publicUrl} alt={lightboxImage.name} className="max-h-[85vh] w-full object-contain" />
+            <div className="p-3 text-center text-xs font-semibold text-slate-300">{lightboxImage.name}</div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Admission Application Form Modal */}
       {admissionModalOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+          <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
             <button
               type="button"
               onClick={() => setAdmissionModalOpen(false)}
@@ -638,34 +736,130 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
               <GraduationCap size={26} />
             </div>
             <h2 className="mt-4 text-2xl font-extrabold text-slate-900">Apply for Admission</h2>
-            <p className="mt-1 text-sm text-slate-500">Join our vibrant academic community at {schoolName}.</p>
+            <p className="mt-1 text-sm text-slate-500">Submit an online preliminary admission application for {schoolName}.</p>
 
-            <div className="mt-5 space-y-3 rounded-xl bg-slate-50 p-4 text-xs text-slate-700">
-              <p className="font-bold text-slate-900">Application Steps:</p>
-              <p>1. Complete and submit an inquiry via our contact form or administrative office.</p>
-              <p>2. Schedule an entrance assessment & family interview.</p>
-              <p>3. Submit required transcripts and student records.</p>
-            </div>
+            {admissionSuccess ? (
+              <div className="mt-5 rounded-xl bg-emerald-50 p-4 text-center border border-emerald-200">
+                <CheckCircle2 className="mx-auto text-emerald-600 mb-2" size={28} />
+                <p className="font-bold text-emerald-900 text-sm">{admissionSuccess}</p>
+                <button
+                  type="button"
+                  onClick={() => setAdmissionModalOpen(false)}
+                  className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleAdmissionSubmit} className="mt-5 space-y-4">
+                {admissionError ? (
+                  <div className="rounded-lg bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200">
+                    {admissionError}
+                  </div>
+                ) : null}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Student Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={admissionForm.studentName}
+                      onChange={(e) => setAdmissionForm((prev) => ({ ...prev, studentName: e.target.value }))}
+                      placeholder="e.g. John Doe"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Class / Grade Applying For</label>
+                    <input
+                      type="text"
+                      required
+                      value={admissionForm.classApplied}
+                      onChange={(e) => setAdmissionForm((prev) => ({ ...prev, classApplied: e.target.value }))}
+                      placeholder="e.g. Primary 4, JSS 1"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
 
-            <div className="mt-6 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setAdmissionModalOpen(false);
-                  handlePageSelect({ title: 'Contact', slug: '/contact' });
-                }}
-                className="w-full rounded-lg bg-blue-600 py-2.5 text-center text-sm font-bold text-white hover:bg-blue-700"
-              >
-                Submit Inquiry / Contact Form
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdmissionModalOpen(false)}
-                className="w-full rounded-lg border border-slate-200 py-2 text-center text-sm font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Close
-              </button>
-            </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Parent / Guardian Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={admissionForm.parentName}
+                      onChange={(e) => setAdmissionForm((prev) => ({ ...prev, parentName: e.target.value }))}
+                      placeholder="e.g. Dr. Robert Doe"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Parent Phone</label>
+                    <input
+                      type="tel"
+                      required
+                      value={admissionForm.parentPhone}
+                      onChange={(e) => setAdmissionForm((prev) => ({ ...prev, parentPhone: e.target.value }))}
+                      placeholder="+234..."
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Parent Email</label>
+                    <input
+                      type="email"
+                      required
+                      value={admissionForm.parentEmail}
+                      onChange={(e) => setAdmissionForm((prev) => ({ ...prev, parentEmail: e.target.value }))}
+                      placeholder="parent@example.com"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Previous School (Optional)</label>
+                    <input
+                      type="text"
+                      value={admissionForm.previousSchool}
+                      onChange={(e) => setAdmissionForm((prev) => ({ ...prev, previousSchool: e.target.value }))}
+                      placeholder="e.g. St. Jude Academy"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Additional Notes / Questions</label>
+                  <textarea
+                    rows={3}
+                    value={admissionForm.notes}
+                    onChange={(e) => setAdmissionForm((prev) => ({ ...prev, notes: e.target.value }))}
+                    placeholder="Any medical, boarding, or academic considerations..."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="pt-2 flex flex-col gap-2">
+                  <button
+                    type="submit"
+                    disabled={admissionSubmitting}
+                    className="w-full rounded-lg bg-blue-600 py-2.5 text-center text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {admissionSubmitting ? 'Submitting Application...' : 'Submit Admission Application'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdmissionModalOpen(false)}
+                    className="w-full rounded-lg border border-slate-200 py-2 text-center text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       ) : null}
@@ -752,4 +946,3 @@ export default function PublicWebsite({ data = {}, embedded = false, initialSlug
     </div>
   );
 }
-

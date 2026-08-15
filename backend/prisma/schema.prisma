@@ -117,6 +117,7 @@ model School {
   websitePages           WebsitePage[]
   websitePosts           WebsitePost[]
   websiteMedia           WebsiteMedia[]
+  websiteInquiries       WebsiteInquiry[]
 
   @@index([currentSessionId])
 }
@@ -597,6 +598,22 @@ model WebsiteMedia {
 
   @@index([schoolId, createdAt(sort: Desc)])
   @@index([uploadedById])
+}
+
+model WebsiteInquiry {
+  id        String   @id @default(cuid())
+  schoolId  String
+  name      String
+  email     String
+  phone     String?
+  subject   String?
+  message   String
+  status    String   @default("new")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, createdAt(sort: Desc)])
 }
 
 model TimetableEntry {

@@ -432,6 +432,19 @@ exports.submitInquiry = async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'Name, email, and message are required fields.' });
     }
 
+    // Persist inquiry to database
+    await prisma.websiteInquiry.create({
+      data: {
+        schoolId,
+        name,
+        email,
+        phone: phone || '',
+        subject: subject || 'General Inquiry',
+        message,
+        status: 'new',
+      },
+    });
+
     const adminUsers = await prisma.user.findMany({
       where: { schoolId, role: 'ADMIN' },
       select: { id: true },
@@ -456,4 +469,92 @@ exports.submitInquiry = async (req, res, next) => {
     next(err);
   }
 };
+
+exports.getInquiries = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { status } = req.query;
+    const where = { schoolId };
+    if (status && status !== 'all') {
+      where.status = status;
+    }
+    const inquiries = await prisma.websiteInquiry.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+
+    res.status(200).json({
+      success: true,
+      data: inquiries.map((item) => ({
+        _id: item.id,
+        name: item.name,
+        email: item.email,
+        phone: item.phone || '',
+        subject: item.subject || '',
+        message: item.message,
+        status: item.status,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.updateInquiryStatus = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { id } = req.params;
+    const { status } = req.body;
+    const allowedInquiryStatuses = new Set(['new', 'contacted', 'enrolled', 'archived']);
+    if (!allowedInquiryStatuses.has(status)) {
+      return res.status(400).json({ success: false, error: 'Invalid inquiry status' });
+    }
+
+    const updated = await prisma.websiteInquiry.updateMany({
+      where: { id, schoolId },
+      data: { status },
+    });
+
+    if (!updated.count) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found' });
+    }
+
+    const inquiry = await prisma.websiteInquiry.findFirst({ where: { id, schoolId } });
+    res.status(200).json({
+      success: true,
+      data: {
+        _id: inquiry.id,
+        name: inquiry.name,
+        email: inquiry.email,
+        phone: inquiry.phone || '',
+        subject: inquiry.subject || '',
+        message: inquiry.message,
+        status: inquiry.status,
+        createdAt: inquiry.createdAt,
+        updatedAt: inquiry.updatedAt,
+      },
+      message: 'Inquiry status updated',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.deleteInquiry = async (req, res, next) => {
+  try {
+    const result = await prisma.websiteInquiry.deleteMany({
+      where: { id: req.params.id, schoolId: req.user.schoolId },
+    });
+    if (!result.count) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found' });
+    }
+    res.status(200).json({ success: true, message: 'Inquiry deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
 

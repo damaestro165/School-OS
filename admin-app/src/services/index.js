@@ -145,6 +145,18 @@ export const websiteService = {
     const res = await api.post('/website/public/inquiry', data, { params });
     return res.data;
   },
+  getInquiries: async (params) => {
+    const res = await api.get('/website/inquiries', { params });
+    return res.data;
+  },
+  updateInquiryStatus: async (id, status) => {
+    const res = await api.put(`/website/inquiries/${id}`, { status });
+    return res.data;
+  },
+  deleteInquiry: async (id) => {
+    const res = await api.delete(`/website/inquiries/${id}`);
+    return res.data;
+  },
 };
 
 export const resultService = {

@@ -50,15 +50,29 @@ export default function PublicWebsitePage() {
 
     const title = data.settings.metaTitle || data.settings.school?.name || 'School Website';
     const description = data.settings.metaDescription || data.settings.intro || '';
+    const logoUrl = data.settings.school?.logo || '';
     document.title = title;
 
-    let metaDescription = document.querySelector('meta[name="description"]');
-    if (!metaDescription) {
-      metaDescription = document.createElement('meta');
-      metaDescription.setAttribute('name', 'description');
-      document.head.appendChild(metaDescription);
+    const setMetaTag = (attr, key, content) => {
+      let elem = document.querySelector(`meta[${attr}="${key}"]`);
+      if (!elem) {
+        elem = document.createElement('meta');
+        elem.setAttribute(attr, key);
+        document.head.appendChild(elem);
+      }
+      elem.setAttribute('content', content || '');
+    };
+
+    setMetaTag('name', 'description', description);
+    setMetaTag('property', 'og:title', title);
+    setMetaTag('property', 'og:description', description);
+    if (logoUrl) {
+      setMetaTag('property', 'og:image', logoUrl);
+      let favicon = document.querySelector('link[rel="icon"]');
+      if (favicon) {
+        favicon.setAttribute('href', logoUrl);
+      }
     }
-    metaDescription.setAttribute('content', description);
   }, [data]);
 
   const handleNavigate = (slug) => {
