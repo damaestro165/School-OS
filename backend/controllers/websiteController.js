@@ -1,6 +1,7 @@
 const prisma = require('../db/prisma');
 const { buckets, slugify, uploadBuffer } = require('../config/supabaseStorage');
 const { createAuditLog } = require('../utils/auditLog');
+const { serializeSession, serializeAnnouncement } = require('../utils/prismaAdapters');
 
 const allowedTemplates = new Set(['classic', 'modern', 'community']);
 const allowedStatuses = new Set(['draft', 'published']);
@@ -48,6 +49,10 @@ const settingsInclude = {
       phone: true,
       email: true,
       aboutUs: true,
+      currentTerm: true,
+      currentSession: {
+        include: { terms: true },
+      },
     },
   },
 };
@@ -93,6 +98,8 @@ const serializeSettings = (settings) => ({
         phone: settings.school.phone,
         email: settings.school.email,
         aboutUs: settings.school.aboutUs,
+        currentTerm: settings.school.currentTerm,
+        currentSession: settings.school.currentSession ? serializeSession(settings.school.currentSession) : null,
       }
     : null,
   createdAt: settings.createdAt,
@@ -189,11 +196,32 @@ exports.getWebsite = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
     await seedDefaultPages(schoolId);
-    const [settings, pages, posts, media] = await Promise.all([
+    const [settings, pages, posts, media, sessions, announcements] = await Promise.all([
       getOrCreateSettings(schoolId),
       prisma.websitePage.findMany({ where: { schoolId }, orderBy: [{ slug: 'asc' }] }),
       prisma.websitePost.findMany({ where: { schoolId }, include: postInclude, orderBy: { updatedAt: 'desc' } }),
       prisma.websiteMedia.findMany({ where: { schoolId }, orderBy: { createdAt: 'desc' }, take: 60 }),
+      prisma.session.findMany({
+        where: { schoolId },
+        include: { terms: true },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      }),
+      prisma.announcement.findMany({
+        where: { schoolId, isPublished: true },
+        include: {
+          publishedBy: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              role: true,
+            },
+          },
+        },
+        orderBy: { publishedAt: 'desc' },
+        take: 10,
+      }),
     ]);
 
     res.status(200).json({
@@ -203,6 +231,8 @@ exports.getWebsite = async (req, res, next) => {
         pages: pages.map(serializePage),
         posts: posts.map(serializePost),
         media: media.map(serializeMedia),
+        sessions: sessions.map(serializeSession),
+        announcements: announcements.map(serializeAnnouncement),
       },
     });
   } catch (err) {
@@ -390,7 +420,7 @@ exports.uploadMedia = async (req, res, next) => {
 exports.getPublicWebsite = async (req, res, next) => {
   try {
     const schoolId = req.schoolId;
-    const [settings, pages, posts, media] = await Promise.all([
+    const [settings, pages, posts, media, sessions, announcements] = await Promise.all([
       getOrCreateSettings(schoolId),
       prisma.websitePage.findMany({ where: { schoolId, status: 'published' }, orderBy: [{ slug: 'asc' }] }),
       prisma.websitePost.findMany({
@@ -400,6 +430,27 @@ exports.getPublicWebsite = async (req, res, next) => {
         take: 20,
       }),
       prisma.websiteMedia.findMany({ where: { schoolId }, orderBy: { createdAt: 'desc' }, take: 30 }),
+      prisma.session.findMany({
+        where: { schoolId },
+        include: { terms: true },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      }),
+      prisma.announcement.findMany({
+        where: { schoolId, isPublished: true },
+        include: {
+          publishedBy: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              role: true,
+            },
+          },
+        },
+        orderBy: { publishedAt: 'desc' },
+        take: 10,
+      }),
     ]);
 
     if (!settings.isPublished) {
@@ -413,6 +464,8 @@ exports.getPublicWebsite = async (req, res, next) => {
         pages: pages.map(serializePage),
         posts: posts.map(serializePost),
         media: media.map(serializeMedia),
+        sessions: sessions.map(serializeSession),
+        announcements: announcements.map(serializeAnnouncement),
       },
     });
   } catch (err) {
