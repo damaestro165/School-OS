@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   Facebook,
@@ -29,8 +30,10 @@ import {
   Quote,
   School,
   Send,
+  Sliders,
   Sparkles,
   Star,
+  Trash2,
   Twitter,
   UserCheck,
   Users,
@@ -74,6 +77,8 @@ export default function PublicWebsite({
   schoolHint = '',
   selectedSectionId = null,
   onSelectSection = null,
+  onToggleSection = null,
+  onDeleteSection = null,
 }) {
   const {
     settings = {},
@@ -305,16 +310,42 @@ export default function PublicWebsite({
     if (!embedded) return null;
     const isSelected = selectedSectionId === sectionId;
     return (
-      <div className={`absolute top-3 right-3 z-30 flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold shadow-lg transition-all backdrop-blur-md ${
-        isSelected
-          ? 'bg-blue-600 text-white ring-2 ring-white scale-105'
-          : 'bg-slate-900/80 text-white opacity-0 group-hover:opacity-100 hover:bg-slate-900'
+      <div className={`absolute top-3 right-3 z-30 flex items-center gap-1.5 transition-all ${
+        isSelected ? 'opacity-100 scale-100' : 'opacity-0 group-hover:opacity-100'
       }`}>
-        <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        <span>{label}</span>
-        <span className="text-[10px] text-blue-200 uppercase font-mono font-bold tracking-wider ml-1">
-          {isSelected ? 'Active' : 'Click to Edit'}
-        </span>
+        {/* Floating Quick Action Pill */}
+        <div className="flex items-center gap-1 rounded-xl bg-slate-900/90 text-white p-1 shadow-2xl backdrop-blur-md ring-1 ring-white/20">
+          <span className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-extrabold text-white">
+            <span className={`h-2 w-2 rounded-full ${isSelected ? 'bg-blue-400 animate-pulse' : 'bg-emerald-400'}`} />
+            <span>{label}</span>
+          </span>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectSection?.(sectionId);
+            }}
+            className="flex items-center gap-1 rounded-lg bg-blue-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-blue-500 transition-colors shadow-xs"
+            title="Open block inspector"
+          >
+            <Sliders size={11} /> Edit
+          </button>
+
+          {onToggleSection && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSection(sectionId);
+              }}
+              className="rounded-lg p-1 text-slate-300 hover:bg-white/20 hover:text-white transition-colors"
+              title="Hide section"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
       </div>
     );
   };

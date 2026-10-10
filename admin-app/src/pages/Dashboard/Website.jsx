@@ -56,17 +56,21 @@ import {
   Search,
   Share2,
   Sliders,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Star,
   Tablet,
   Trash2,
   Type,
+  Undo2,
   Upload,
   UserCheck,
   UserPlus,
   Users,
+  Video,
   X,
+  Youtube,
   Zap,
 } from 'lucide-react';
 import Input, { Select, Textarea } from '../../components/common/Input';
@@ -79,13 +83,49 @@ import PublicWebsite from '../PublicWebsite';
 import { useNavigate } from 'react-router-dom';
 
 const navTabs = [
-  { id: 'sections', label: 'Sections', icon: LayoutGrid, desc: 'Reorder & customize page blocks' },
+  { id: 'elements', label: 'Elements', icon: Plus, desc: 'Add blocks, layouts, media & forms' },
+  { id: 'sections', label: 'Layers', icon: LayoutGrid, desc: 'Reorder & manage section tree' },
   { id: 'pages', label: 'Pages', icon: FileText, desc: 'Manage website subpages & slugs' },
   { id: 'theme', label: 'Theme & Brand', icon: Palette, desc: 'Colors, typography & logos' },
   { id: 'blog', label: 'Articles', icon: Newspaper, desc: 'School news & newsletters' },
-  { id: 'media', label: 'Media Assets', icon: Image, desc: 'Photos & banners' },
-  { id: 'inquiries', label: 'Inquiries CRM', icon: Inbox, desc: 'Parent leads & admission forms' },
-  { id: 'seo', label: 'SEO & Social', icon: Search, desc: 'Google preview & social cards' },
+  { id: 'media', label: 'Media', icon: Image, desc: 'Photos & banners library' },
+  { id: 'inquiries', label: 'Inquiries', icon: Inbox, desc: 'Parent leads & admissions' },
+  { id: 'seo', label: 'SEO', icon: Search, desc: 'Google preview & social cards' },
+];
+
+const builderElementCatalog = [
+  {
+    category: 'BASIC',
+    items: [
+      { id: 'hero', label: 'Hero Banner', icon: LayoutTemplate, sectionId: 'hero', desc: 'Main headline, subtext and CTA button' },
+      { id: 'stats', label: 'Key Metrics', icon: Award, sectionId: 'stats', desc: 'KPI cards (e.g. 99.4% pass rate, student count)' },
+      { id: 'principal', label: 'Principal Note', icon: UserCheck, sectionId: 'principal', desc: 'Welcome message, portrait and leadership bio' },
+    ],
+  },
+  {
+    category: 'LAYOUT & ACADEMICS',
+    items: [
+      { id: 'academics', label: 'Curricula Grid', icon: BookOpen, sectionId: 'academics', desc: 'Programs (Early Years, Primary, Secondary)' },
+      { id: 'calendar', label: 'Term Calendar', icon: CalendarDays, sectionId: 'calendar', desc: 'Official term resumption & exam dates' },
+      { id: 'admissions', label: 'Admissions Banner', icon: Sparkles, sectionId: 'admissions', desc: 'Enrollment callout with apply button' },
+    ],
+  },
+  {
+    category: 'MEDIA & SOCIAL',
+    items: [
+      { id: 'gallery', label: 'Campus Gallery', icon: Image, sectionId: 'gallery', desc: 'Photo grid of campus facilities and student life' },
+      { id: 'news', label: 'Articles Feed', icon: Newspaper, sectionId: 'news', desc: 'Recent school bulletins and newsletter posts' },
+      { id: 'announcements', label: 'Notice Board', icon: Megaphone, sectionId: 'announcements', desc: 'Urgent notices and administrative updates' },
+    ],
+  },
+  {
+    category: 'CONVERSIONS & TRUST',
+    items: [
+      { id: 'testimonials', label: 'Parent Reviews', icon: Star, sectionId: 'testimonials', desc: 'Testimonials and ratings from parents' },
+      { id: 'faq', label: 'FAQ Accordion', icon: HelpCircle, sectionId: 'faq', desc: 'Answers to frequent parent questions' },
+      { id: 'contact', label: 'Contact & Map', icon: Phone, sectionId: 'contact', desc: 'Contact inquiry form, address and social links' },
+    ],
+  },
 ];
 
 const websiteTemplates = [
@@ -352,8 +392,10 @@ export default function Website() {
   const fileInputRef = useRef(null);
 
   // Layout & Navigation State
-  const [activeTab, setActiveTab] = useState('sections');
+  const [activeTab, setActiveTab] = useState('elements');
   const [selectedSectionId, setSelectedSectionId] = useState('hero');
+  const [inspectorTab, setInspectorTab] = useState('content'); // 'design' | 'content' | 'advanced'
+  const [elementSearch, setElementSearch] = useState('');
   const [activePreviewPage, setActivePreviewPage] = useState('/');
   const [previewDevice, setPreviewDevice] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
   const [viewMode, setViewMode] = useState('studio'); // 'studio' (3-column) | 'canvas-only'
@@ -1020,7 +1062,97 @@ export default function Website() {
 
               {/* Tab Content Drawer */}
               <div className="p-4 max-h-[calc(100vh-250px)] overflow-y-auto space-y-4">
-                {/* 1. SECTIONS & BLOCK TREE */}
+                {/* 0. ELEMENTS & BLOCKS TRAY (Builder Element Picker) */}
+                {activeTab === 'elements' && (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Add Blocks & Elements</h3>
+                        <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                          Click to customize
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+                        <input
+                          type="text"
+                          placeholder="Search blocks (Hero, Stats, Form...)"
+                          value={elementSearch}
+                          onChange={(e) => setElementSearch(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      {builderElementCatalog.map((cat) => {
+                        const filteredItems = cat.items.filter((item) => {
+                          if (!elementSearch.trim()) return true;
+                          const q = elementSearch.toLowerCase();
+                          return item.label.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
+                        });
+
+                        if (filteredItems.length === 0) return null;
+
+                        return (
+                          <div key={cat.category} className="space-y-2">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                              {cat.category}
+                            </span>
+                            <div className="grid grid-cols-2 gap-2">
+                              {filteredItems.map((item) => {
+                                const ItemIcon = item.icon;
+                                const isCurrent = selectedSectionId === item.sectionId;
+                                const isSectionEnabled = sections.find((s) => s.id === item.sectionId)?.enabled ?? true;
+
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedSectionId(item.sectionId);
+                                      setShowRightPanel(true);
+                                      // If the section is disabled, enable it
+                                      if (!isSectionEnabled) {
+                                        toggleSectionEnabled(item.sectionId);
+                                      }
+                                      toast({
+                                        title: `${item.label} Selected`,
+                                        description: 'Editing block properties in the inspector.',
+                                      });
+                                    }}
+                                    className={`group flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                                      isCurrent
+                                        ? 'border-blue-600 bg-blue-50/80 shadow-xs ring-1 ring-blue-500'
+                                        : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/80'
+                                    }`}
+                                  >
+                                    <div className="flex w-full items-center justify-between mb-1.5">
+                                      <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                                        isCurrent ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 group-hover:bg-blue-100 group-hover:text-blue-700'
+                                      }`}>
+                                        <ItemIcon size={15} />
+                                      </div>
+                                      <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                                        isSectionEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'
+                                      }`}>
+                                        {isSectionEnabled ? 'Active' : 'Hidden'}
+                                      </span>
+                                    </div>
+                                    <span className="text-xs font-bold text-slate-800 line-clamp-1">{item.label}</span>
+                                    <span className="text-[10px] text-slate-400 line-clamp-2 mt-0.5 leading-tight">{item.desc}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 1. SECTIONS & BLOCK TREE (LAYERS) */}
                 {activeTab === 'sections' && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -1880,9 +2012,9 @@ export default function Website() {
                   selectedSectionId={selectedSectionId}
                   onSelectSection={(secId) => {
                     setSelectedSectionId(secId);
-                    setActiveTab('sections');
                     setShowRightPanel(true);
                   }}
+                  onToggleSection={(secId) => toggleSectionEnabled(secId)}
                 />
               </div>
             </div>
@@ -1895,21 +2027,254 @@ export default function Website() {
         {showRightPanel && (
           <aside className="xl:col-span-3 space-y-3">
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-              <div className="flex items-center justify-between border-b border-slate-100 p-3.5 bg-slate-50/70">
+              {/* Inspector Header with Active Block Badge */}
+              <div className="flex items-center justify-between border-b border-slate-100 p-3 bg-slate-50/70">
                 <div className="flex items-center gap-2">
-                  <Sliders size={16} className="text-blue-600" />
+                  <Sliders size={15} className="text-blue-600" />
                   <h3 className="text-xs font-heading font-extrabold text-slate-900 uppercase tracking-wider">
-                    Block Inspector
+                    Inspector
                   </h3>
                 </div>
-                <span className="text-[10px] font-mono font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
-                  {selectedSectionId}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-mono font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
+                    {selectedSectionId}
+                  </span>
+                </div>
               </div>
 
-              <div className="p-4 max-h-[calc(100vh-250px)] overflow-y-auto space-y-4">
-                {/* 1. HERO PROPERTIES */}
-                {selectedSectionId === 'hero' && (
+              {/* Pro Studio Inspector Tabs: DESIGN | CONTENT | ADVANCED */}
+              <div className="grid grid-cols-3 border-b border-slate-200 bg-slate-100/60 p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setInspectorTab('content')}
+                  className={`rounded-lg py-1.5 text-center text-xs font-extrabold transition-all ${
+                    inspectorTab === 'content'
+                      ? 'bg-white text-blue-600 shadow-xs ring-1 ring-slate-200/60'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  CONTENT
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectorTab('design')}
+                  className={`rounded-lg py-1.5 text-center text-xs font-extrabold transition-all ${
+                    inspectorTab === 'design'
+                      ? 'bg-white text-blue-600 shadow-xs ring-1 ring-slate-200/60'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  DESIGN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectorTab('advanced')}
+                  className={`rounded-lg py-1.5 text-center text-xs font-extrabold transition-all ${
+                    inspectorTab === 'advanced'
+                      ? 'bg-white text-blue-600 shadow-xs ring-1 ring-slate-200/60'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  ADVANCED
+                </button>
+              </div>
+
+              <div className="p-4 max-h-[calc(100vh-280px)] overflow-y-auto space-y-4">
+                {/* ========================================================================= */}
+                {/* 1. DESIGN TAB CONTROLS (Colors, Padding, Radius, Shadows)                 */}
+                {/* ========================================================================= */}
+                {inspectorTab === 'design' && (
+                  <div className="space-y-4 animate-in fade-in duration-150">
+                    {/* Background & Colors */}
+                    <div className="space-y-2.5">
+                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                        Colors & Styling
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-xl border border-slate-200 p-2 bg-slate-50/50">
+                          <label className="block text-[10px] font-bold text-slate-500 mb-1">Primary Color</label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={settings.primaryColor || '#1e40af'}
+                              onChange={(e) => setSettings((prev) => ({ ...prev, primaryColor: e.target.value }))}
+                              className="h-6 w-6 rounded cursor-pointer border-0 bg-transparent p-0"
+                            />
+                            <span className="font-mono text-[11px] font-bold text-slate-700">
+                              {settings.primaryColor || '#1e40af'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 p-2 bg-slate-50/50">
+                          <label className="block text-[10px] font-bold text-slate-500 mb-1">Accent Highlight</label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={settings.themeConfig?.accentColor || '#3b82f6'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), accentColor: e.target.value },
+                                }))
+                              }
+                              className="h-6 w-6 rounded cursor-pointer border-0 bg-transparent p-0"
+                            />
+                            <span className="font-mono text-[11px] font-bold text-slate-700">
+                              {settings.themeConfig?.accentColor || '#3b82f6'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Corner Radius Controls */}
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                          Border Radius
+                        </label>
+                        <span className="text-[10px] font-mono font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                          {settings.themeConfig?.buttonRadius || 'rounded-xl'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[
+                          { id: 'rounded-none', label: '0px' },
+                          { id: 'rounded-md', label: '6px' },
+                          { id: 'rounded-xl', label: '12px' },
+                          { id: 'rounded-full', label: 'Pill' },
+                        ].map((rad) => (
+                          <button
+                            key={rad.id}
+                            type="button"
+                            onClick={() =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                themeConfig: { ...(prev.themeConfig || defaultThemeConfig), buttonRadius: rad.id },
+                              }))
+                            }
+                            className={`py-1.5 text-center text-xs font-bold rounded-lg border transition-all ${
+                              (settings.themeConfig?.buttonRadius || 'rounded-xl') === rad.id
+                                ? 'border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-500'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {rad.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Spacing & Padding Sliders */}
+                    <div className="space-y-3 pt-2 border-t border-slate-100">
+                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                        Layout Dimensions
+                      </label>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-slate-600">Base Font Scale</span>
+                          <span className="text-xs font-mono font-bold text-blue-600 uppercase">
+                            {settings.themeConfig?.baseFontSize || 'base'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { id: 'sm', label: 'Compact' },
+                            { id: 'base', label: 'Standard' },
+                            { id: 'lg', label: 'Spacious' },
+                          ].map((fs) => (
+                            <button
+                              key={fs.id}
+                              type="button"
+                              onClick={() =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), baseFontSize: fs.id },
+                                }))
+                              }
+                              className={`py-1.5 text-center text-xs font-bold rounded-lg border transition-all ${
+                                (settings.themeConfig?.baseFontSize || 'base') === fs.id
+                                  ? 'border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-500'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              {fs.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ========================================================================= */}
+                {/* 2. ADVANCED TAB CONTROLS (Visibility, Breakpoints, Reset)                 */}
+                {/* ========================================================================= */}
+                {inspectorTab === 'advanced' && (
+                  <div className="space-y-4 animate-in fade-in duration-150">
+                    <div className="space-y-2">
+                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                        Visibility & Section State
+                      </label>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-xs font-bold text-slate-800">Display this section on website</p>
+                            <p className="text-[10px] text-slate-500">Show or hide on published site</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleSectionEnabled(selectedSectionId)}
+                            className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors ${
+                              sections.find((s) => s.id === selectedSectionId)?.enabled !== false
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {sections.find((s) => s.id === selectedSectionId)?.enabled !== false ? 'Enabled' : 'Hidden'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                        Section Management
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const idx = sections.findIndex((s) => s.id === selectedSectionId);
+                            if (idx > 0) moveSection(idx, -1);
+                          }}
+                          className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <ArrowUp size={13} /> Move Up
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const idx = sections.findIndex((s) => s.id === selectedSectionId);
+                            if (idx < sections.length - 1) moveSection(idx, 1);
+                          }}
+                          className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <ArrowDown size={13} /> Move Down
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ========================================================================= */}
+                {/* 3. CONTENT TAB CONTROLS (Block-Specific Properties)                       */}
+                {/* ========================================================================= */}
+                {inspectorTab === 'content' && (
+                  <div className="space-y-4 animate-in fade-in duration-150">
+                    {/* 1. HERO PROPERTIES */}
+                    {selectedSectionId === 'hero' && (
                   <div className="space-y-3">
                     <Input
                       label="Main Headline"
@@ -2456,8 +2821,10 @@ export default function Website() {
                   </div>
                 )}
               </div>
-            </div>
-          </aside>
+            )}
+          </div>
+        </div>
+      </aside>
         )}
       </div>
 
