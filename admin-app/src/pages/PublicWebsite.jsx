@@ -53,6 +53,19 @@ function formatCalendarDate(value) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function RenderDynamicIcon({ name, className = 'w-6 h-6' }) {
+  if (name === 'BookOpen') return <BookOpen className={className} />;
+  if (name === 'Users') return <Users className={className} />;
+  if (name === 'Award') return <Award className={className} />;
+  if (name === 'CheckCircle2') return <CheckCircle2 className={className} />;
+  if (name === 'Sparkles') return <Sparkles className={className} />;
+  if (name === 'Clock') return <Clock className={className} />;
+  if (name === 'Star') return <Star className={className} />;
+  if (name === 'Heart') return <Heart className={className} />;
+  if (name === 'Zap') return <Zap className={className} />;
+  return <GraduationCap className={className} />;
+}
+
 export default function PublicWebsite({
   data = {},
   embedded = false,
@@ -342,6 +355,59 @@ export default function PublicWebsite({
     },
   ];
 
+  // Dynamic Key Metrics / Stats Config
+  const defaultStats = [
+    { id: '1', label: 'Academic Level', value: 'Primary & Secondary', icon: 'GraduationCap' },
+    { id: '2', label: 'Curriculum', value: 'STEM & Arts', icon: 'BookOpen' },
+    { id: '3', label: 'Pass Rate', value: '99.4% Distinction', icon: 'Award' },
+    { id: '4', label: 'Accreditation', value: 'Government Approved', icon: 'CheckCircle2' },
+  ];
+  const statsList = settings.stats && settings.stats.length > 0 ? settings.stats : defaultStats;
+
+  // Dynamic Academic Curricula Config
+  const academicsConfig = settings.academics || {
+    title: 'Academic Curricula & Pathways',
+    subtitle: 'Designed to ignite curiosity, develop analytical rigor, and nurture creative leadership.',
+    programs: [
+      {
+        id: 'early-years',
+        title: 'Early Years & Kindergarten',
+        description: 'Play-based foundational literacy, numeracy, and sensory development in a nurturing, safe environment.',
+        icon: 'Sparkles',
+        color: 'blue',
+      },
+      {
+        id: 'primary',
+        title: 'Primary & Junior School',
+        description: 'Core mastery in STEM, language, social studies, and creative expression with interactive learning tech.',
+        icon: 'BookOpen',
+        color: 'emerald',
+      },
+      {
+        id: 'secondary',
+        title: 'Senior Secondary & Pre-Varsity',
+        description: 'Specialized sciences, business, and arts tracks with college prep, mentoring, and university placement.',
+        icon: 'GraduationCap',
+        color: 'purple',
+      },
+    ],
+  };
+
+  // Dynamic Admissions CTA Config
+  const admissionsConfig = settings.admissions || {
+    badge: `Admissions Open for ${currentSession.name || '2026/2027'}`,
+    headline: 'Take the First Step Toward Your Child’s Future',
+    description: 'Spaces are limited. Apply online today or schedule a guided campus tour with our admissions council.',
+    buttonText: 'Apply Online Now',
+  };
+
+  // Dynamic Campus Gallery Config
+  const galleryConfig = settings.gallery || {
+    title: 'Campus Facilities & Life',
+    subtitle: 'Explore learning labs, sports arenas, and vibrant student activities.',
+    layout: 'grid',
+  };
+
   return (
     <div className={`min-h-screen font-sans text-slate-800 ${embedded ? '' : 'w-full'} ${templateId === 'classic' ? 'bg-amber-50/30' : templateId === 'community' ? 'bg-emerald-50/20' : 'bg-slate-50'}`}>
       {/* Announcement Bar */}
@@ -622,42 +688,23 @@ export default function PublicWebsite({
                   {renderSectionBadge('stats', 'Key Metrics Strip')}
                   <section className={`border-y py-8 ${templateId === 'classic' ? 'border-amber-200/60 bg-amber-100/50' : templateId === 'community' ? 'border-teal-100 bg-teal-50/50' : 'border-slate-200 bg-white'}`}>
                     <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 sm:px-6 md:grid-cols-4">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                          <GraduationCap size={24} />
+                      {statsList.map((st, sIdx) => (
+                        <div key={st.id || sIdx} className="flex items-center gap-3">
+                          <div className={`flex h-12 w-12 items-center justify-center rounded-xl shrink-0 ${
+                            templateId === 'classic'
+                              ? 'bg-amber-900 text-amber-100'
+                              : templateId === 'community'
+                                ? 'bg-teal-700 text-teal-100'
+                                : 'bg-blue-50 text-blue-700'
+                          }`}>
+                            <RenderDynamicIcon name={st.icon} className="h-6 w-6" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold uppercase text-slate-400">{st.label}</p>
+                            <p className="text-sm font-extrabold text-slate-800">{st.value}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-xs font-bold uppercase text-slate-400">Academic Level</p>
-                          <p className="text-sm font-extrabold text-slate-800">Primary & Secondary</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                          <BookOpen size={24} />
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold uppercase text-slate-400">Curriculum</p>
-                          <p className="text-sm font-extrabold text-slate-800">STEM & Arts</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                          <Users size={24} />
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold uppercase text-slate-400">Pass Rate</p>
-                          <p className="text-sm font-extrabold text-slate-800">99.4% Distinction</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                          <Award size={24} />
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold uppercase text-slate-400">Accreditation</p>
-                          <p className="text-sm font-extrabold text-slate-800">Government Approved</p>
-                        </div>
-                      </div>
+                      ))}
                     </div>
                   </section>
                 </div>
@@ -870,41 +917,35 @@ export default function PublicWebsite({
                   {renderSectionBadge('academics', 'Academic Programs')}
                   <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
                     <div className="text-center max-w-2xl mx-auto mb-10">
-                      <span className="text-xs font-bold uppercase tracking-wider text-blue-600">Comprehensive Learning</span>
-                      <h2 className="mt-2 text-2xl font-extrabold text-slate-900 sm:text-3xl">Academic Curricula & Pathways</h2>
-                      <p className="mt-2 text-sm text-slate-600">Designed to ignite curiosity, develop analytical rigor, and nurture creative leadership.</p>
+                      <span className={`text-xs font-bold uppercase tracking-wider ${templateId === 'classic' ? 'text-amber-800' : templateId === 'community' ? 'text-teal-700' : 'text-blue-600'}`}>
+                        Comprehensive Learning
+                      </span>
+                      <h2 className={`mt-2 text-2xl font-extrabold sm:text-3xl ${templateId === 'classic' ? 'font-serif text-amber-950' : 'font-heading text-slate-900'}`}>
+                        {academicsConfig.title || 'Academic Curricula & Pathways'}
+                      </h2>
+                      <p className="mt-2 text-sm text-slate-600">
+                        {academicsConfig.subtitle || 'Designed to ignite curiosity, develop analytical rigor, and nurture creative leadership.'}
+                      </p>
                     </div>
 
                     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-all">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 mb-4">
-                          <Sparkles size={24} />
+                      {(academicsConfig.programs || []).map((prog, pIdx) => (
+                        <div key={prog.id || pIdx} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-all">
+                          <div className={`flex h-12 w-12 items-center justify-center rounded-xl mb-4 ${
+                            prog.color === 'emerald'
+                              ? 'bg-emerald-50 text-emerald-600'
+                              : prog.color === 'purple'
+                                ? 'bg-purple-50 text-purple-600'
+                                : 'bg-blue-50 text-blue-600'
+                          }`}>
+                            <RenderDynamicIcon name={prog.icon || 'Sparkles'} className="h-6 w-6" />
+                          </div>
+                          <h3 className="text-base font-bold text-slate-900">{prog.title}</h3>
+                          <p className="mt-2 text-xs text-slate-600 leading-relaxed">
+                            {prog.description}
+                          </p>
                         </div>
-                        <h3 className="text-base font-bold text-slate-900">Early Years & Kindergarten</h3>
-                        <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-                          Play-based foundational literacy, numeracy, and sensory development in a nurturing, safe environment.
-                        </p>
-                      </div>
-
-                      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-all">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 mb-4">
-                          <BookOpen size={24} />
-                        </div>
-                        <h3 className="text-base font-bold text-slate-900">Primary & Junior School</h3>
-                        <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-                          Core mastery in STEM, language, social studies, and creative expression with interactive learning tech.
-                        </p>
-                      </div>
-
-                      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-all">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-purple-50 text-purple-600 mb-4">
-                          <GraduationCap size={24} />
-                        </div>
-                        <h3 className="text-base font-bold text-slate-900">Senior Secondary & Pre-Varsity</h3>
-                        <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-                          Specialized sciences, business, and arts tracks with college prep, mentoring, and university placement.
-                        </p>
-                      </div>
+                      ))}
                     </div>
                   </section>
                 </div>
@@ -917,15 +958,23 @@ export default function PublicWebsite({
                 <div key={sec.id} {...sectionWrapperProps('admissions', 'Admissions CTA')}>
                   {renderSectionBadge('admissions', 'Admissions CTA')}
                   <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-                    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 p-8 sm:p-12 text-white shadow-xl">
+                    <div className={`relative overflow-hidden rounded-3xl p-8 sm:p-12 text-white shadow-xl ${
+                      templateId === 'classic'
+                        ? 'bg-gradient-to-r from-amber-900 via-stone-900 to-amber-950'
+                        : templateId === 'community'
+                          ? 'bg-gradient-to-r from-teal-900 via-emerald-900 to-teal-950'
+                          : 'bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900'
+                    }`}>
                       <div className="relative z-10 grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
                         <div className="space-y-3 lg:col-span-8">
-                          <span className="inline-block rounded-full bg-blue-500/20 px-3 py-1 text-xs font-bold text-blue-300">
-                            Admissions Open for {currentSession.name || '2026/2027'}
+                          <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white">
+                            {admissionsConfig.badge || `Admissions Open for ${currentSession.name || '2026/2027'}`}
                           </span>
-                          <h2 className="text-2xl font-extrabold sm:text-3xl">Take the First Step Toward Your Child’s Future</h2>
-                          <p className="text-sm text-slate-300 max-w-xl">
-                            Spaces are limited. Apply online today or schedule a guided campus tour with our admissions council.
+                          <h2 className="text-2xl font-extrabold sm:text-3xl">
+                            {admissionsConfig.headline || 'Take the First Step Toward Your Child’s Future'}
+                          </h2>
+                          <p className="text-sm text-slate-200 max-w-xl">
+                            {admissionsConfig.description || 'Spaces are limited. Apply online today or schedule a guided campus tour with our admissions council.'}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 lg:col-span-4 lg:justify-end">
@@ -934,7 +983,7 @@ export default function PublicWebsite({
                             onClick={() => setAdmissionModalOpen(true)}
                             className="rounded-xl bg-white px-6 py-3 text-sm font-bold text-slate-950 shadow-md transition-transform hover:bg-slate-100 active:scale-95"
                           >
-                            Apply Online Now
+                            {admissionsConfig.buttonText || 'Apply Online Now'}
                           </button>
                         </div>
                       </div>
@@ -953,8 +1002,8 @@ export default function PublicWebsite({
                     <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
                       <div className="mb-6 flex items-center justify-between">
                         <div>
-                          <h2 className="text-2xl font-extrabold text-slate-900">Campus Facilities & Life</h2>
-                          <p className="mt-1 text-sm text-slate-500">Explore learning labs, sports arenas, and vibrant student activities.</p>
+                          <h2 className="text-2xl font-extrabold text-slate-900">{galleryConfig.title || 'Campus Facilities & Life'}</h2>
+                          <p className="mt-1 text-sm text-slate-500">{galleryConfig.subtitle || 'Explore learning labs, sports arenas, and vibrant student activities.'}</p>
                         </div>
                         <div className="flex items-center gap-1 text-xs font-bold text-blue-600">
                           <Image size={16} /> {media.length} Photos
@@ -1337,6 +1386,11 @@ export default function PublicWebsite({
                     </button>
                   </form>
                 </div>
+              ) : activePage?.contentHtml ? (
+                <div
+                  className="mt-6 prose prose-slate max-w-none text-slate-700 leading-relaxed pt-4 border-t border-slate-100"
+                  dangerouslySetInnerHTML={{ __html: activePage.contentHtml }}
+                />
               ) : (
                 <div className="mt-6 space-y-4 text-slate-600 leading-relaxed">
                   <p>Welcome to our official {activePage.title} page. Here at {schoolName}, we are dedicated to academic distinction, holistic growth, and creating a supportive environment for our students.</p>

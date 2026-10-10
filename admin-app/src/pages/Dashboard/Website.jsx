@@ -9,6 +9,7 @@ import {
   ArrowUp,
   Award,
   Bell,
+  Bold,
   BookOpen,
   Calendar,
   CalendarDays,
@@ -19,6 +20,7 @@ import {
   Clock,
   Columns,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -86,6 +88,33 @@ const navTabs = [
   { id: 'seo', label: 'SEO & Social', icon: Search, desc: 'Google preview & social cards' },
 ];
 
+const websiteTemplates = [
+  {
+    id: 'modern',
+    name: 'Modern Academy',
+    badge: 'Popular',
+    desc: 'Bold gradients, crisp geometry, clean sans-serif typography & dynamic stat highlights.',
+    themeBg: 'bg-gradient-to-br from-blue-700 via-indigo-800 to-slate-900',
+    primary: '#1e40af',
+  },
+  {
+    id: 'classic',
+    name: 'Classic Heritage',
+    badge: 'Stately',
+    desc: 'Traditional prestige, warm amber & gold accents, serif headings & crested framing.',
+    themeBg: 'bg-gradient-to-br from-amber-900 via-amber-950 to-stone-900',
+    primary: '#78350f',
+  },
+  {
+    id: 'community',
+    name: 'Community Campus',
+    badge: 'Welcoming',
+    desc: 'Approachability, natural teal & emerald tones, rounded cards & vibrant community feel.',
+    themeBg: 'bg-gradient-to-br from-teal-800 via-teal-900 to-emerald-950',
+    primary: '#0f766e',
+  },
+];
+
 const colorPalettes = [
   { name: 'Oxford Navy', primary: '#1e40af', secondary: '#3b82f6', bg: '#eff6ff' },
   { name: 'Emerald Academy', primary: '#047857', secondary: '#10b981', bg: '#ecfdf5' },
@@ -94,6 +123,59 @@ const colorPalettes = [
   { name: 'Regal Amber', primary: '#b45309', secondary: '#f59e0b', bg: '#fffbeb' },
   { name: 'Modern Slate', primary: '#334155', secondary: '#64748b', bg: '#f8fafc' },
 ];
+
+const defaultStats = [
+  { id: '1', label: 'Academic Level', value: 'Primary & Secondary', icon: 'GraduationCap' },
+  { id: '2', label: 'Curriculum', value: 'STEM & Arts', icon: 'BookOpen' },
+  { id: '3', label: 'Pass Rate', value: '99.4% Distinction', icon: 'Award' },
+  { id: '4', label: 'Accreditation', value: 'Government Approved', icon: 'CheckCircle2' },
+];
+
+const defaultAcademics = {
+  title: 'Academic Curricula & Pathways',
+  subtitle: 'Designed to ignite curiosity, develop analytical rigor, and nurture creative leadership.',
+  programs: [
+    {
+      id: 'early-years',
+      title: 'Early Years & Kindergarten',
+      description: 'Play-based foundational literacy, numeracy, and sensory development in a nurturing, safe environment.',
+      icon: 'Sparkles',
+      color: 'blue',
+    },
+    {
+      id: 'primary',
+      title: 'Primary & Junior School',
+      description: 'Core mastery in STEM, language, social studies, and creative expression with interactive learning tech.',
+      icon: 'BookOpen',
+      color: 'emerald',
+    },
+    {
+      id: 'secondary',
+      title: 'Senior Secondary & Pre-Varsity',
+      description: 'Specialized sciences, business, and arts tracks with college prep, mentoring, and university placement.',
+      icon: 'GraduationCap',
+      color: 'purple',
+    },
+  ],
+};
+
+const defaultAdmissions = {
+  badge: 'Admissions Open',
+  headline: 'Take the First Step Toward Your Child’s Future',
+  description: 'Spaces are limited. Apply online today or schedule a guided campus tour with our admissions council.',
+  buttonText: 'Apply Online Now',
+};
+
+const defaultGallery = {
+  title: 'Campus Facilities & Life',
+  subtitle: 'Explore learning labs, sports arenas, and vibrant student activities.',
+  layout: 'grid',
+};
+
+const defaultThemeConfig = {
+  fontFamily: 'sans', // 'sans' | 'serif' | 'rounded'
+  accentColor: '#3b82f6',
+};
 
 const defaultSections = [
   { id: 'hero', type: 'hero', enabled: true, title: 'Hero Banner' },
@@ -169,6 +251,11 @@ const defaultSettings = {
       rating: 5,
     },
   ],
+  stats: defaultStats,
+  academics: defaultAcademics,
+  admissions: defaultAdmissions,
+  gallery: defaultGallery,
+  themeConfig: defaultThemeConfig,
 };
 
 const defaultPages = [
@@ -280,16 +367,18 @@ export default function Website() {
   // Inquiries State
   const [inquiries, setInquiries] = useState([]);
   const [inquiryFilter, setInquiryFilter] = useState('all');
+  const [inquirySearch, setInquirySearch] = useState('');
+  const [selectedInquiryModal, setSelectedInquiryModal] = useState(null);
   const [inquiryLoading, setInquiryLoading] = useState(false);
 
   // Media Picker Modal State
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
-  const [mediaPickerTarget, setMediaPickerTarget] = useState('post-featured'); // 'post-featured' | 'editor' | 'principal' | 'hero'
+  const [mediaPickerTarget, setMediaPickerTarget] = useState('post-featured'); // 'post-featured' | 'editor' | 'principal' | 'hero' | 'page-editor'
 
   // Page and Post editing drafts
   const [editingPageId, setEditingPageId] = useState(null);
   const [editingPostId, setEditingPostId] = useState(null);
-  const [pageDraft, setPageDraft] = useState({ title: '', slug: '', summary: '', status: 'draft' });
+  const [pageDraft, setPageDraft] = useState({ title: '', slug: '', summary: '', status: 'draft', contentHtml: '' });
   const [postDraft, setPostDraft] = useState({
     title: '',
     slug: '',
@@ -312,6 +401,21 @@ export default function Website() {
       setPostDraft((current) => ({
         ...current,
         content: currentEditor.getJSON(),
+        contentHtml: currentEditor.getHTML(),
+      }));
+    },
+  });
+
+  const pageEditor = useEditor({
+    extensions: [
+      StarterKit,
+      LinkExtension.configure({ openOnClick: false }),
+      ImageExtension.configure({ inline: false }),
+    ],
+    content: pageDraft.contentHtml || '',
+    onUpdate: ({ editor: currentEditor }) => {
+      setPageDraft((current) => ({
+        ...current,
         contentHtml: currentEditor.getHTML(),
       }));
     },
@@ -377,6 +481,11 @@ export default function Website() {
       principal: { ...defaultSettings.principal, ...(loadedSettings.principal || {}) },
       faqs: loadedSettings.faqs || defaultSettings.faqs,
       testimonials: loadedSettings.testimonials || defaultSettings.testimonials,
+      stats: loadedSettings.stats || defaultStats,
+      academics: loadedSettings.academics || defaultAcademics,
+      admissions: loadedSettings.admissions || defaultAdmissions,
+      gallery: loadedSettings.gallery || defaultGallery,
+      themeConfig: { ...defaultThemeConfig, ...(loadedSettings.themeConfig || {}) },
     });
     setPages(data.pages && data.pages.length ? data.pages : defaultPages);
     setPosts(data.posts && data.posts.length ? data.posts : initialPosts);
@@ -467,6 +576,7 @@ export default function Website() {
     try {
       await websiteService.deleteInquiry(id);
       setInquiries((prev) => prev.filter((inq) => inq._id !== id));
+      if (selectedInquiryModal?._id === id) setSelectedInquiryModal(null);
       toast({ variant: 'success', title: 'Lead Deleted', description: 'Inquiry removed.' });
     } catch (err) {
       toast({ variant: 'destructive', title: 'Delete failed', description: 'Could not delete lead.' });
@@ -490,35 +600,75 @@ export default function Website() {
     });
   };
 
+  const exportInquiriesCSV = () => {
+    if (inquiries.length === 0) {
+      toast({ variant: 'info', title: 'No inquiries to export' });
+      return;
+    }
+    const headers = ['Name', 'Email', 'Phone', 'Subject', 'Status', 'Date', 'Message'];
+    const rows = inquiries.map((inq) => [
+      `"${(inq.name || '').replace(/"/g, '""')}"`,
+      `"${(inq.email || '').replace(/"/g, '""')}"`,
+      `"${(inq.phone || '').replace(/"/g, '""')}"`,
+      `"${(inq.subject || '').replace(/"/g, '""')}"`,
+      `"${inq.status || 'new'}"`,
+      `"${inq.createdAt ? new Date(inq.createdAt).toLocaleDateString() : ''}"`,
+      `"${(inq.message || '').replace(/"/g, '""')}"`,
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `school_inquiries_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast({ variant: 'success', title: 'Export Successful', description: 'Downloaded inquiries CSV spreadsheet.' });
+  };
+
   // Pages Actions
   const startEditPage = (page) => {
     setEditingPageId(page._id);
-    setPageDraft({
+    const draft = {
       title: page.title,
       slug: page.slug,
       summary: page.summary || '',
       status: page.status || 'draft',
-    });
+      contentHtml: page.contentHtml || '',
+    };
+    setPageDraft(draft);
+    if (pageEditor) {
+      pageEditor.commands.setContent(page.contentHtml || '');
+    }
+    setActivePreviewPage(page.slug);
   };
 
   const cancelEditPage = () => {
     setEditingPageId(null);
-    setPageDraft({ title: '', slug: '', summary: '', status: 'draft' });
+    setPageDraft({ title: '', slug: '', summary: '', status: 'draft', contentHtml: '' });
+    pageEditor?.commands.setContent('');
   };
 
   const savePage = async (event) => {
     event.preventDefault();
     try {
       setSaving(true);
+      const htmlContent = pageEditor ? pageEditor.getHTML() : pageDraft.contentHtml;
+      const payload = {
+        ...pageDraft,
+        contentHtml: htmlContent,
+        blocks: { html: htmlContent },
+      };
+
       if (editingPageId) {
-        const res = await websiteService.savePage(editingPageId, { ...pageDraft, blocks: [] });
+        const res = await websiteService.savePage(editingPageId, payload);
         setPages((current) => current.map((item) => (item._id === editingPageId ? res.data : item)).sort((a, b) => a.slug.localeCompare(b.slug)));
         toast({ variant: 'success', title: 'Page updated', description: 'The website page was updated.' });
         cancelEditPage();
       } else {
-        const res = await websiteService.createPage({ ...pageDraft, blocks: [] });
+        const res = await websiteService.createPage(payload);
         setPages((current) => [...current, res.data].sort((a, b) => a.slug.localeCompare(b.slug)));
-        setPageDraft({ title: '', slug: '', summary: '', status: 'draft' });
+        cancelEditPage();
         toast({ variant: 'success', title: 'Page saved', description: 'The website page was created.' });
       }
     } catch (err) {
@@ -630,15 +780,28 @@ export default function Website() {
       }));
     } else if (mediaPickerTarget === 'editor' && editor) {
       editor.chain().focus().setImage({ src: url }).run();
+    } else if (mediaPickerTarget === 'page-editor' && pageEditor) {
+      pageEditor.chain().focus().setImage({ src: url }).run();
     }
     setMediaPickerOpen(false);
   };
 
-  // Filtered inquiries
+  // Filtered inquiries with search query
   const filteredInquiries = useMemo(() => {
-    if (inquiryFilter === 'all') return inquiries;
-    return inquiries.filter((inquiry) => inquiry.status === inquiryFilter);
-  }, [inquiries, inquiryFilter]);
+    return inquiries.filter((inquiry) => {
+      const matchesStatus = inquiryFilter === 'all' || inquiry.status === inquiryFilter;
+      if (!matchesStatus) return false;
+      if (!inquirySearch.trim()) return true;
+      const q = inquirySearch.toLowerCase();
+      return (
+        inquiry.name?.toLowerCase().includes(q) ||
+        inquiry.email?.toLowerCase().includes(q) ||
+        inquiry.phone?.toLowerCase().includes(q) ||
+        inquiry.subject?.toLowerCase().includes(q) ||
+        inquiry.message?.toLowerCase().includes(q)
+      );
+    });
+  }, [inquiries, inquiryFilter, inquirySearch]);
 
   const previewData = useMemo(() => ({
     settings: { ...settings, school },
@@ -870,7 +1033,7 @@ export default function Website() {
                   </div>
                 )}
 
-                {/* 2. PAGES */}
+                {/* 2. PAGES CMS & SUBPAGE BUILDER */}
                 {activeTab === 'pages' && (
                   <div className="space-y-4">
                     <form onSubmit={savePage} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
@@ -889,50 +1052,105 @@ export default function Website() {
                         required
                         className="!mb-2"
                       />
-                      <Input
-                        label="URL Slug"
-                        value={pageDraft.slug}
-                        placeholder="/admissions"
-                        onChange={(e) => setPageDraft((prev) => ({ ...prev, slug: e.target.value }))}
-                        required
+                      <div className="grid grid-cols-2 gap-2">
+                        <Input
+                          label="URL Slug"
+                          value={pageDraft.slug}
+                          placeholder="/about"
+                          onChange={(e) => setPageDraft((prev) => ({ ...prev, slug: e.target.value }))}
+                          required
+                          className="!mb-2"
+                        />
+                        <Select
+                          label="Status"
+                          value={pageDraft.status}
+                          onChange={(e) => setPageDraft((prev) => ({ ...prev, status: e.target.value }))}
+                          className="!mb-2"
+                        >
+                          <option value="draft">Draft</option>
+                          <option value="published">Published</option>
+                        </Select>
+                      </div>
+                      <Textarea
+                        label="Page Meta Summary"
+                        rows={2}
+                        value={pageDraft.summary}
+                        placeholder="Brief overview of page content..."
+                        onChange={(e) => setPageDraft((prev) => ({ ...prev, summary: e.target.value }))}
                         className="!mb-2"
                       />
-                      <Select
-                        label="Status"
-                        value={pageDraft.status}
-                        onChange={(e) => setPageDraft((prev) => ({ ...prev, status: e.target.value }))}
-                        className="!mb-2"
-                      >
-                        <option value="draft">Draft</option>
-                        <option value="published">Published</option>
-                      </Select>
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-[10px] font-bold uppercase text-slate-500">Page Body Content</label>
+                          <span className="text-[10px] text-blue-600 font-semibold">Rich Text + Images</span>
+                        </div>
+                        <RichTextEditor
+                          editor={pageEditor}
+                          onOpenMediaPicker={() => {
+                            setMediaPickerTarget('page-editor');
+                            setMediaPickerOpen(true);
+                          }}
+                        />
+                      </div>
                       <Button type="submit" size="sm" fullWidth icon={editingPageId ? Save : Plus} loading={saving}>
-                        {editingPageId ? 'Update Page' : 'Add Page'}
+                        {editingPageId ? 'Update Page Content' : 'Create Page'}
                       </Button>
                     </form>
 
                     <div className="space-y-1.5">
-                      {pages.map((p) => (
-                        <div key={p._id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 bg-white">
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-bold text-slate-800">{p.title}</span>
-                              <Badge variant={statusVariant(p.status)}>{p.status}</Badge>
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pages List</span>
+                        <span className="text-[10px] text-slate-500">{pages.length} total</span>
+                      </div>
+                      {pages.map((p) => {
+                        const isCurrentPreview = activePreviewPage === p.slug;
+                        return (
+                          <div
+                            key={p._id}
+                            className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+                              isCurrentPreview
+                                ? 'border-blue-400 bg-blue-50/50 shadow-xs ring-1 ring-blue-300'
+                                : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="cursor-pointer max-w-[65%]" onClick={() => setActivePreviewPage(p.slug)}>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-bold text-slate-800 truncate">{p.title}</span>
+                                <Badge variant={statusVariant(p.status)}>{p.status}</Badge>
+                              </div>
+                              <span className="text-[10px] font-mono text-slate-400 truncate block">{p.slug}</span>
                             </div>
-                            <span className="text-[10px] font-mono text-slate-400">{p.slug}</span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <button type="button" onClick={() => startEditPage(p)} className="p-1 text-slate-400 hover:text-blue-600">
-                              <Pencil size={13} />
-                            </button>
-                            {p.slug !== '/' && (
-                              <button type="button" onClick={() => deletePage(p._id)} className="p-1 text-slate-400 hover:text-red-600">
-                                <Trash2 size={13} />
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setActivePreviewPage(p.slug)}
+                                className={`p-1 rounded ${isCurrentPreview ? 'text-blue-700 bg-blue-100 font-bold' : 'text-slate-400 hover:text-slate-700'}`}
+                                title="Preview this page on Canvas"
+                              >
+                                <Eye size={13} />
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                onClick={() => startEditPage(p)}
+                                className="p-1 text-slate-400 hover:text-blue-600 rounded"
+                                title="Edit page content"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              {p.slug !== '/' && (
+                                <button
+                                  type="button"
+                                  onClick={() => deletePage(p._id)}
+                                  className="p-1 text-slate-400 hover:text-red-600 rounded"
+                                  title="Delete page"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -940,28 +1158,115 @@ export default function Website() {
                 {/* 3. THEME & BRANDING */}
                 {activeTab === 'theme' && (
                   <div className="space-y-4">
+                    {/* Visual Website Template Chooser */}
                     <div>
-                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">School Color Presets</label>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-xs font-bold uppercase tracking-wider text-slate-400">Design Template</label>
+                        <span className="text-[10px] font-bold text-blue-600">3 Styles</span>
+                      </div>
+                      <div className="space-y-2">
+                        {websiteTemplates.map((tmpl) => {
+                          const isSelected = settings.templateId === tmpl.id;
+                          return (
+                            <div
+                              key={tmpl.id}
+                              onClick={() => {
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  templateId: tmpl.id,
+                                  primaryColor: tmpl.primary || prev.primaryColor,
+                                }));
+                              }}
+                              className={`rounded-xl border p-3 cursor-pointer transition-all ${
+                                isSelected
+                                  ? 'border-blue-600 bg-blue-50/70 shadow-sm ring-2 ring-blue-500/20'
+                                  : 'border-slate-200 bg-white hover:border-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <div className={`h-4 w-4 rounded-full ${tmpl.themeBg} shadow-xs ring-1 ring-white`} />
+                                  <span className="text-xs font-extrabold text-slate-900">{tmpl.name}</span>
+                                </div>
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600">
+                                  {tmpl.badge}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11px] text-slate-500 leading-snug">{tmpl.desc}</p>
+                              {isSelected && (
+                                <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-blue-700">
+                                  <Check size={12} /> Active Live Template
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* School Color Palette Presets */}
+                    <div className="pt-2 border-t border-slate-100">
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">Color Palettes</label>
                       <div className="grid grid-cols-2 gap-2">
                         {colorPalettes.map((palette) => (
                           <button
                             key={palette.name}
                             type="button"
-                            onClick={() => setSettings((prev) => ({ ...prev, primaryColor: palette.primary }))}
+                            onClick={() =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                primaryColor: palette.primary,
+                                themeConfig: { ...(prev.themeConfig || defaultThemeConfig), accentColor: palette.secondary },
+                              }))
+                            }
                             className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-all ${
                               settings.primaryColor === palette.primary
                                 ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-500'
                                 : 'border-slate-200 bg-white hover:border-slate-300'
                             }`}
                           >
-                            <span className="h-5 w-5 rounded-lg shadow-inner" style={{ backgroundColor: palette.primary }} />
-                            <span className="text-[11px] font-bold text-slate-800">{palette.name}</span>
+                            <span className="h-5 w-5 rounded-lg shadow-inner shrink-0" style={{ backgroundColor: palette.primary }} />
+                            <span className="text-[11px] font-bold text-slate-800 truncate">{palette.name}</span>
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="space-y-3 pt-2">
+                    {/* Typography Font Preset */}
+                    <div className="pt-2 border-t border-slate-100">
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">Typography Font Pairing</label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { id: 'sans', label: 'Modern Sans', preview: 'Aa Sans' },
+                          { id: 'serif', label: 'Classic Serif', preview: 'Aa Serif' },
+                          { id: 'rounded', label: 'Friendly', preview: 'Aa Round' },
+                        ].map((fontItem) => {
+                          const isFontSelected = (settings.themeConfig?.fontFamily || 'sans') === fontItem.id;
+                          return (
+                            <button
+                              key={fontItem.id}
+                              type="button"
+                              onClick={() =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), fontFamily: fontItem.id },
+                                }))
+                              }
+                              className={`rounded-xl border p-2 text-center transition-all ${
+                                isFontSelected
+                                  ? 'border-blue-600 bg-blue-50/80 font-bold text-blue-900 ring-1 ring-blue-500'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                              }`}
+                            >
+                              <span className="block text-xs font-extrabold">{fontItem.preview}</span>
+                              <span className="block text-[9px] text-slate-500 mt-0.5">{fontItem.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 pt-2 border-t border-slate-100">
                       <Input
                         label="Custom Primary Color Hex"
                         value={settings.primaryColor || '#1e40af'}
@@ -1074,52 +1379,127 @@ export default function Website() {
                 {/* 6. INQUIRIES & LEADS CRM */}
                 {activeTab === 'inquiries' && (
                   <div className="space-y-3">
+                    {/* CRM Search and Export Actions */}
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Search size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
+                        <input
+                          type="text"
+                          placeholder="Search leads, parents, email..."
+                          value={inquirySearch}
+                          onChange={(e) => setInquirySearch(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+                        />
+                        {inquirySearch && (
+                          <button
+                            type="button"
+                            onClick={() => setInquirySearch('')}
+                            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={Download}
+                        onClick={exportInquiriesCSV}
+                        title="Download Inquiries Spreadsheet"
+                      >
+                        CSV
+                      </Button>
+                    </div>
+
+                    {/* Status Filter Tabs with Counts */}
                     <div className="flex flex-wrap gap-1">
-                      {['all', 'new', 'contacted', 'enrolled', 'archived'].map((status) => (
+                      {[
+                        { id: 'all', label: 'All', count: inquiries.length },
+                        { id: 'new', label: 'New', count: inquiries.filter((i) => i.status === 'new').length },
+                        { id: 'contacted', label: 'Contacted', count: inquiries.filter((i) => i.status === 'contacted').length },
+                        { id: 'enrolled', label: 'Enrolled', count: inquiries.filter((i) => i.status === 'enrolled').length },
+                        { id: 'archived', label: 'Archived', count: inquiries.filter((i) => i.status === 'archived').length },
+                      ].map((item) => (
                         <button
-                          key={status}
+                          key={item.id}
                           type="button"
-                          onClick={() => setInquiryFilter(status)}
-                          className={`rounded-lg px-2 py-1 text-[10px] font-bold capitalize transition-colors ${
-                            inquiryFilter === status ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          onClick={() => setInquiryFilter(item.id)}
+                          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold capitalize transition-colors ${
+                            inquiryFilter === item.id
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
-                          {status}
+                          <span>{item.label}</span>
+                          <span
+                            className={`rounded-full px-1 text-[9px] font-black ${
+                              inquiryFilter === item.id ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {item.count}
+                          </span>
                         </button>
                       ))}
                     </div>
 
-                    {filteredInquiries.length === 0 ? (
+                    {inquiryLoading ? (
+                      <div className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400">
+                        Loading admission leads...
+                      </div>
+                    ) : filteredInquiries.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
-                        No inquiries in this folder
+                        {inquirySearch ? 'No inquiries matching your search' : 'No inquiries in this folder'}
                       </div>
                     ) : (
                       <div className="space-y-2">
                         {filteredInquiries.map((inq) => (
-                          <div key={inq._id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                          <div
+                            key={inq._id}
+                            className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 hover:border-slate-300 transition-all shadow-xs"
+                          >
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-slate-900">{inq.name}</span>
+                              <span className="text-xs font-bold text-slate-900 truncate max-w-[70%]">{inq.name}</span>
                               <Badge variant={statusVariant(inq.status)}>{statusLabel(inq.status)}</Badge>
                             </div>
-                            <p className="text-[11px] font-semibold text-slate-700">{inq.subject}</p>
+                            {inq.subject && <p className="text-[11px] font-semibold text-slate-700 truncate">{inq.subject}</p>}
                             <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">{inq.message}</p>
-                            
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                              {/* Direct Contact Links */}
                               <div className="flex items-center gap-2">
-                                <a href={`mailto:${inq.email}`} className="text-blue-600 hover:text-blue-800" title="Send Email">
+                                <a href={`mailto:${inq.email}`} className="text-blue-600 hover:text-blue-800" title={`Email ${inq.email}`}>
                                   <Mail size={13} />
                                 </a>
                                 {inq.phone && (
-                                  <a href={`tel:${inq.phone}`} className="text-slate-600 hover:text-slate-900" title="Call">
+                                  <a href={`tel:${inq.phone}`} className="text-emerald-600 hover:text-emerald-800" title={`Call ${inq.phone}`}>
                                     <Phone size={13} />
                                   </a>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedInquiryModal(inq)}
+                                  className="text-[10px] font-bold text-slate-500 hover:text-blue-600 underline"
+                                >
+                                  Details
+                                </button>
                               </div>
+
+                              {/* Lead Actions */}
                               <div className="flex items-center gap-1.5">
+                                <select
+                                  value={inq.status}
+                                  onChange={(e) => handleUpdateInquiryStatus(inq._id, e.target.value)}
+                                  className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 border-none cursor-pointer focus:outline-none"
+                                >
+                                  <option value="new">New</option>
+                                  <option value="contacted">Contacted</option>
+                                  <option value="enrolled">Enrolled</option>
+                                  <option value="archived">Archived</option>
+                                </select>
                                 <button
                                   type="button"
                                   onClick={() => convertInquiryToStudent(inq)}
-                                  className="flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-100"
+                                  className="flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-100 transition-colors"
                                   title="Convert to Enrolled Student in School-OS"
                                 >
                                   <UserPlus size={11} /> Enroll
@@ -1128,6 +1508,7 @@ export default function Website() {
                                   type="button"
                                   onClick={() => handleDeleteInquiry(inq._id)}
                                   className="text-slate-400 hover:text-red-600 p-0.5"
+                                  title="Delete Lead"
                                 >
                                   <Trash2 size={13} />
                                 </button>
@@ -1573,13 +1954,244 @@ export default function Website() {
                   </div>
                 )}
 
-                {['stats', 'academics', 'admissions', 'gallery', 'news'].includes(selectedSectionId) && (
-                  <div className="rounded-xl bg-blue-50/50 p-4 border border-blue-100 space-y-2 text-center">
-                    <Sparkles className="mx-auto text-blue-600" size={24} />
-                    <h4 className="text-xs font-bold text-blue-950">Dynamic School Data Block</h4>
-                    <p className="text-[11px] text-slate-600 leading-relaxed">
-                      This block automatically formats content based on your active academic terms, photo gallery, and published school posts.
-                    </p>
+                {/* 8. STATS / KEY METRICS PROPERTIES */}
+                {selectedSectionId === 'stats' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Key Metrics</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            stats: [...(prev.stats || []), { label: 'New Metric', value: '100+' }],
+                          }))
+                        }
+                        className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1"
+                      >
+                        <Plus size={12} /> Add Metric
+                      </button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {(settings.stats || []).map((statItem, idx) => (
+                        <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-slate-700">Metric #{idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  stats: prev.stats.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="text-slate-400 hover:text-red-600"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                          <Input
+                            placeholder="Value (e.g. 99.4%, 1,200+, 25:1)"
+                            value={statItem.value}
+                            onChange={(e) => {
+                              const next = [...(settings.stats || [])];
+                              next[idx].value = e.target.value;
+                              setSettings((prev) => ({ ...prev, stats: next }));
+                            }}
+                            className="!mb-1 font-bold"
+                          />
+                          <Input
+                            placeholder="Label (e.g. Pass Rate, Students Enrolled)"
+                            value={statItem.label}
+                            onChange={(e) => {
+                              const next = [...(settings.stats || [])];
+                              next[idx].label = e.target.value;
+                              setSettings((prev) => ({ ...prev, stats: next }));
+                            }}
+                            className="!mb-0"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 9. ACADEMICS PROPERTIES */}
+                {selectedSectionId === 'academics' && (
+                  <div className="space-y-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Curricula & Programs</span>
+                    <Input
+                      label="Section Headline"
+                      value={settings.academics?.title || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          academics: { ...prev.academics, title: e.target.value },
+                        }))
+                      }
+                    />
+                    <Textarea
+                      label="Section Subtitle"
+                      rows={2}
+                      value={settings.academics?.subtitle || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          academics: { ...prev.academics, subtitle: e.target.value },
+                        }))
+                      }
+                    />
+
+                    <div className="space-y-3 pt-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Program Cards</span>
+                      {(settings.academics?.programs || []).map((prog, idx) => (
+                        <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                          <span className="text-[11px] font-bold text-slate-700">Program #{idx + 1}</span>
+                          <Input
+                            placeholder="Program Title"
+                            value={prog.title || ''}
+                            onChange={(e) => {
+                              const next = [...(settings.academics?.programs || [])];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              setSettings((prev) => ({
+                                ...prev,
+                                academics: { ...prev.academics, programs: next },
+                              }));
+                            }}
+                            className="!mb-1 font-medium"
+                          />
+                          <Textarea
+                            placeholder="Program summary or description..."
+                            rows={2}
+                            value={prog.description || ''}
+                            onChange={(e) => {
+                              const next = [...(settings.academics?.programs || [])];
+                              next[idx] = { ...next[idx], description: e.target.value };
+                              setSettings((prev) => ({
+                                ...prev,
+                                academics: { ...prev.academics, programs: next },
+                              }));
+                            }}
+                            className="!mb-0"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 10. ADMISSIONS PROPERTIES */}
+                {selectedSectionId === 'admissions' && (
+                  <div className="space-y-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Admissions CTA Callout</span>
+                    <Input
+                      label="Badge Pill Tagline"
+                      value={settings.admissions?.badge || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          admissions: { ...prev.admissions, badge: e.target.value },
+                        }))
+                      }
+                    />
+                    <Input
+                      label="Main Headline"
+                      value={settings.admissions?.title || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          admissions: { ...prev.admissions, title: e.target.value },
+                        }))
+                      }
+                    />
+                    <Textarea
+                      label="Description / Terms Details"
+                      rows={3}
+                      value={settings.admissions?.description || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          admissions: { ...prev.admissions, description: e.target.value },
+                        }))
+                      }
+                    />
+                    <Input
+                      label="Button Action Label"
+                      value={settings.admissions?.buttonText || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          admissions: { ...prev.admissions, buttonText: e.target.value },
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+
+                {/* 11. GALLERY PROPERTIES */}
+                {selectedSectionId === 'gallery' && (
+                  <div className="space-y-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Campus Gallery Settings</span>
+                    <Input
+                      label="Gallery Section Title"
+                      value={settings.gallery?.title || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          gallery: { ...prev.gallery, title: e.target.value },
+                        }))
+                      }
+                    />
+                    <Input
+                      label="Gallery Subtitle"
+                      value={settings.gallery?.subtitle || ''}
+                      onChange={(e) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          gallery: { ...prev.gallery, subtitle: e.target.value },
+                        }))
+                      }
+                    />
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700">Photo Library</span>
+                        <span className="text-xs font-semibold text-blue-600">{media.length} files</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Photos added to your school library in the Media tab automatically populate this gallery grid.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('media')}
+                        className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 pt-1"
+                      >
+                        <Image size={13} /> Manage Photos in Media Tab →
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 12. NEWS PROPERTIES */}
+                {selectedSectionId === 'news' && (
+                  <div className="space-y-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">School News & Updates</span>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700">Published Articles</span>
+                        <span className="text-xs font-semibold text-emerald-600">{posts.length} posts</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Your published articles appear dynamically in this feed, showing date, cover photo, and excerpts.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('posts')}
+                        className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 pt-1"
+                      >
+                        <Newspaper size={13} /> Write or Manage Articles →
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1637,6 +2249,114 @@ export default function Website() {
 
             <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
               <Button variant="outline" onClick={() => setMediaPickerOpen(false)}>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inquiry Detail CRM Modal */}
+      {selectedInquiryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-heading font-extrabold text-slate-900">{selectedInquiryModal.name}</h3>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    selectedInquiryModal.status === 'CONVERTED'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : selectedInquiryModal.status === 'RESPONDED'
+                        ? 'bg-blue-100 text-blue-800'
+                        : selectedInquiryModal.status === 'ARCHIVED'
+                          ? 'bg-slate-100 text-slate-600'
+                          : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {selectedInquiryModal.status || 'NEW'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Received on {new Date(selectedInquiryModal.createdAt).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedInquiryModal(null)}
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              {/* Contact Information & Action Shortcuts */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Email Address</span>
+                  <p className="text-xs font-semibold text-slate-800 truncate mt-0.5">{selectedInquiryModal.email || 'None'}</p>
+                  {selectedInquiryModal.email && (
+                    <a
+                      href={`mailto:${selectedInquiryModal.email}?subject=Regarding your inquiry at ${school?.name || 'our school'}`}
+                      className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline"
+                    >
+                      <Mail size={12} /> Send Email Response
+                    </a>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Phone Number</span>
+                  <p className="text-xs font-semibold text-slate-800 truncate mt-0.5">{selectedInquiryModal.phone || 'None'}</p>
+                  {selectedInquiryModal.phone && (
+                    <a
+                      href={`tel:${selectedInquiryModal.phone}`}
+                      className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 hover:underline"
+                    >
+                      <Phone size={12} /> Call Prospect
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* Inquiry Message */}
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">Inquiry Message</label>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed min-h-[90px]">
+                  {selectedInquiryModal.message || 'No message content provided.'}
+                </div>
+              </div>
+
+              {/* Status Updater */}
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">Update Lead Status</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { id: 'NEW', label: 'New Lead', color: 'border-amber-300 bg-amber-50 text-amber-900' },
+                    { id: 'RESPONDED', label: 'Contacted', color: 'border-blue-300 bg-blue-50 text-blue-900' },
+                    { id: 'CONVERTED', label: 'Enrolled / Won', color: 'border-emerald-300 bg-emerald-50 text-emerald-900' },
+                    { id: 'ARCHIVED', label: 'Archived', color: 'border-slate-300 bg-slate-50 text-slate-700' },
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        handleUpdateInquiryStatus(selectedInquiryModal._id, st.id);
+                        setSelectedInquiryModal((prev) => ({ ...prev, status: st.id }));
+                      }}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all text-center ${
+                        selectedInquiryModal.status === st.id
+                          ? `${st.color} ring-2 ring-blue-500/30`
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
+              <Button variant="outline" onClick={() => setSelectedInquiryModal(null)}>Close</Button>
             </div>
           </div>
         </div>

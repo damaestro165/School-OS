@@ -354,7 +354,9 @@ const websiteValidators = {
     body('title').trim().notEmpty().withMessage('Page title is required').isLength({ max: 120 }).withMessage('Page title must be 120 characters or fewer'),
     body('slug').trim().notEmpty().withMessage('Page slug is required').matches(/^\/?[a-z0-9-]+(?:\/[a-z0-9-]+)*$|^\/$/).withMessage('Page slug is invalid'),
     body('summary').optional({ values: 'falsy' }).trim().isLength({ max: 320 }).withMessage('Page summary must be 320 characters or fewer'),
-    body('blocks').optional().isArray().withMessage('Page blocks must be an array'),
+    body('blocks').optional(),
+    body('contentHtml').optional({ values: 'falsy' }).isString().withMessage('Page HTML must be text'),
+    body('content').optional(),
     body('status').optional({ values: 'falsy' }).isIn(allowedWebsiteStatuses).withMessage('Page status is invalid'),
   ],
   savePost: [

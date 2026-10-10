@@ -68,55 +68,85 @@ const postInclude = {
   },
 };
 
-const serializeSettings = (settings) => ({
-  _id: settings.id,
-  schoolId: settings.schoolId,
-  templateId: settings.templateId,
-  isPublished: settings.isPublished,
-  headline: settings.headline,
-  intro: settings.intro,
-  primaryAction: settings.primaryAction,
-  announcement: settings.announcement,
-  facebook: settings.facebook,
-  instagram: settings.instagram,
-  x: settings.x,
-  metaTitle: settings.metaTitle,
-  metaDescription: settings.metaDescription,
-  school: settings.school
-    ? {
-        _id: settings.school.id,
-        name: settings.school.name,
-        subdomain: settings.school.subdomain,
-        customDomain: settings.school.customDomain,
-        customDomainVerified: settings.school.customDomainVerified,
-        domainStatus: String(settings.school.domainStatus || '').toLowerCase(),
-        logo: settings.school.logo,
-        primaryColor: settings.school.primaryColor,
-        secondaryColor: settings.school.secondaryColor,
-        motto: settings.school.motto,
-        address: settings.school.address,
-        phone: settings.school.phone,
-        email: settings.school.email,
-        aboutUs: settings.school.aboutUs,
-        currentTerm: settings.school.currentTerm,
-        currentSession: settings.school.currentSession ? serializeSession(settings.school.currentSession) : null,
-      }
-    : null,
-  createdAt: settings.createdAt,
-  updatedAt: settings.updatedAt,
-});
+const serializeSettings = (settings, homePage = null) => {
+  const homeBlocks =
+    homePage && typeof homePage.blocks === 'object' && homePage.blocks !== null && !Array.isArray(homePage.blocks)
+      ? homePage.blocks
+      : {};
 
-const serializePage = (page) => ({
-  _id: page.id,
-  title: page.title,
-  slug: page.slug,
-  summary: page.summary || '',
-  blocks: Array.isArray(page.blocks) ? page.blocks : [],
-  status: page.status,
-  publishedAt: page.publishedAt,
-  createdAt: page.createdAt,
-  updatedAt: page.updatedAt,
-});
+  return {
+    _id: settings.id,
+    schoolId: settings.schoolId,
+    templateId: settings.templateId,
+    isPublished: settings.isPublished,
+    headline: settings.headline,
+    intro: settings.intro,
+    primaryAction: settings.primaryAction,
+    announcement: settings.announcement,
+    facebook: settings.facebook,
+    instagram: settings.instagram,
+    x: settings.x,
+    metaTitle: settings.metaTitle,
+    metaDescription: settings.metaDescription,
+    // Rich blocks and customizable properties persisted in homePage blocks
+    sections: homeBlocks.sections || undefined,
+    principal: homeBlocks.principal || undefined,
+    faqs: homeBlocks.faqs || undefined,
+    testimonials: homeBlocks.testimonials || undefined,
+    stats: homeBlocks.stats || undefined,
+    academics: homeBlocks.academics || undefined,
+    admissions: homeBlocks.admissions || undefined,
+    gallery: homeBlocks.gallery || undefined,
+    themeConfig: homeBlocks.themeConfig || undefined,
+    primaryColor: homeBlocks.primaryColor || (settings.school ? settings.school.primaryColor : undefined),
+    school: settings.school
+      ? {
+          _id: settings.school.id,
+          name: settings.school.name,
+          subdomain: settings.school.subdomain,
+          customDomain: settings.school.customDomain,
+          customDomainVerified: settings.school.customDomainVerified,
+          domainStatus: String(settings.school.domainStatus || '').toLowerCase(),
+          logo: settings.school.logo,
+          primaryColor: settings.school.primaryColor,
+          secondaryColor: settings.school.secondaryColor,
+          motto: settings.school.motto,
+          address: settings.school.address,
+          phone: settings.school.phone,
+          email: settings.school.email,
+          aboutUs: settings.school.aboutUs,
+          currentTerm: settings.school.currentTerm,
+          currentSession: settings.school.currentSession ? serializeSession(settings.school.currentSession) : null,
+        }
+      : null,
+    createdAt: settings.createdAt,
+    updatedAt: settings.updatedAt,
+  };
+};
+
+const serializePage = (page) => {
+  let contentHtml = '';
+  let content = null;
+  if (page.blocks && typeof page.blocks === 'object' && !Array.isArray(page.blocks)) {
+    if (typeof page.blocks.html === 'string') contentHtml = page.blocks.html;
+    else if (typeof page.blocks.contentHtml === 'string') contentHtml = page.blocks.contentHtml;
+    if (page.blocks.content || page.blocks.json) content = page.blocks.content || page.blocks.json;
+  }
+
+  return {
+    _id: page.id,
+    title: page.title,
+    slug: page.slug,
+    summary: page.summary || '',
+    blocks: Array.isArray(page.blocks) ? page.blocks : [],
+    contentHtml,
+    content,
+    status: page.status,
+    publishedAt: page.publishedAt,
+    createdAt: page.createdAt,
+    updatedAt: page.updatedAt,
+  };
+};
 
 const serializePost = (post) => ({
   _id: post.id,
@@ -224,10 +254,12 @@ exports.getWebsite = async (req, res, next) => {
       }),
     ]);
 
+    const homePage = pages.find((p) => p.slug === '/');
+
     res.status(200).json({
       success: true,
       data: {
-        settings: serializeSettings(settings),
+        settings: serializeSettings(settings, homePage),
         pages: pages.map(serializePage),
         posts: posts.map(serializePost),
         media: media.map(serializeMedia),
@@ -259,12 +291,50 @@ exports.updateSettings = async (req, res, next) => {
       include: settingsInclude,
     });
 
+    // Rich blocks and customizable properties stored in home page (slug: '/')
+    const homeCustomFields = ['sections', 'principal', 'faqs', 'testimonials', 'stats', 'academics', 'admissions', 'gallery', 'themeConfig', 'primaryColor'];
+    const hasCustomFields = homeCustomFields.some((f) => Object.prototype.hasOwnProperty.call(req.body, f));
+
+    let homePage = await prisma.websitePage.findUnique({
+      where: { schoolId_slug: { schoolId, slug: '/' } },
+    });
+
+    if (hasCustomFields) {
+      const existingBlocks =
+        homePage && typeof homePage.blocks === 'object' && homePage.blocks !== null && !Array.isArray(homePage.blocks)
+          ? homePage.blocks
+          : {};
+
+      const nextBlocks = { ...existingBlocks };
+      homeCustomFields.forEach((field) => {
+        if (req.body[field] !== undefined) {
+          nextBlocks[field] = req.body[field];
+        }
+      });
+
+      homePage = await prisma.websitePage.upsert({
+        where: { schoolId_slug: { schoolId, slug: '/' } },
+        create: {
+          schoolId,
+          title: 'Home',
+          slug: '/',
+          summary: 'School homepage',
+          status: 'published',
+          publishedAt: new Date(),
+          blocks: nextBlocks,
+        },
+        update: {
+          blocks: nextBlocks,
+        },
+      });
+    }
+
     await createAuditLog(req, 'UPDATE_WEBSITE_SETTINGS', {
       isPublished: settings.isPublished,
       templateId: settings.templateId,
     });
 
-    res.status(200).json({ success: true, data: serializeSettings(settings), message: 'Website settings updated' });
+    res.status(200).json({ success: true, data: serializeSettings(settings, homePage), message: 'Website settings updated' });
   } catch (err) {
     next(err);
   }
@@ -274,12 +344,22 @@ exports.savePage = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
     const status = allowedStatuses.has(req.body.status) ? req.body.status : 'draft';
+    let blocks = req.body.blocks;
+    if (req.body.contentHtml || req.body.content) {
+      const prevBlocks = typeof blocks === 'object' && blocks !== null && !Array.isArray(blocks) ? blocks : {};
+      blocks = {
+        ...prevBlocks,
+        html: req.body.contentHtml || prevBlocks.html || '',
+        json: req.body.content || prevBlocks.json || {},
+      };
+    }
+
     const data = {
       schoolId,
       title: req.body.title,
       slug: normalizeSlug(req.body.slug),
       summary: req.body.summary || '',
-      blocks: Array.isArray(req.body.blocks) ? req.body.blocks : [],
+      blocks: blocks !== undefined ? blocks : [],
       status,
       publishedAt: status === 'published' ? new Date() : null,
     };
@@ -457,10 +537,14 @@ exports.getPublicWebsite = async (req, res, next) => {
       return res.status(404).json({ success: false, error: 'This school website is not published yet' });
     }
 
+    const homePage = pages.find((p) => p.slug === '/') || (await prisma.websitePage.findUnique({
+      where: { schoolId_slug: { schoolId, slug: '/' } },
+    }));
+
     res.status(200).json({
       success: true,
       data: {
-        settings: serializeSettings(settings),
+        settings: serializeSettings(settings, homePage),
         pages: pages.map(serializePage),
         posts: posts.map(serializePost),
         media: media.map(serializeMedia),
