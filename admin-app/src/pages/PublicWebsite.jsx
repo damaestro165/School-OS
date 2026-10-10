@@ -282,10 +282,10 @@ export default function PublicWebsite({
         e.stopPropagation();
         onSelectSection(sectionId);
       },
-      className: `relative transition-all cursor-pointer group ${
+      className: `relative transition-all cursor-pointer group select-none ${
         isSelected
-          ? 'ring-4 ring-blue-500 ring-offset-2 z-20 shadow-2xl'
-          : 'hover:ring-2 hover:ring-blue-400/60 hover:ring-offset-1'
+          ? 'ring-3 ring-blue-600 ring-offset-2 z-20 shadow-xl'
+          : 'hover:ring-2 hover:ring-blue-400/80 hover:ring-offset-1'
       }`,
       title: `Click to customize ${label}`,
     };
@@ -295,11 +295,16 @@ export default function PublicWebsite({
     if (!embedded) return null;
     const isSelected = selectedSectionId === sectionId;
     return (
-      <div className={`absolute top-3 right-3 z-30 flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-extrabold shadow-md transition-all ${
-        isSelected ? 'bg-blue-600 text-white ring-2 ring-white' : 'bg-slate-900/80 text-white opacity-0 group-hover:opacity-100'
+      <div className={`absolute top-3 right-3 z-30 flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold shadow-lg transition-all backdrop-blur-md ${
+        isSelected
+          ? 'bg-blue-600 text-white ring-2 ring-white scale-105'
+          : 'bg-slate-900/80 text-white opacity-0 group-hover:opacity-100 hover:bg-slate-900'
       }`}>
+        <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
         <span>{label}</span>
-        <span className="text-[10px] opacity-75">⚙️ Edit</span>
+        <span className="text-[10px] text-blue-200 uppercase font-mono font-bold tracking-wider ml-1">
+          {isSelected ? 'Active' : 'Click to Edit'}
+        </span>
       </div>
     );
   };
@@ -430,23 +435,39 @@ export default function PublicWebsite({
       <header className={`sticky top-0 z-40 border-b bg-white/95 backdrop-blur-md ${
         templateId === 'classic' ? 'border-amber-200/60' : templateId === 'community' ? 'border-teal-100' : 'border-slate-100 shadow-sm'
       }`}>
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => handlePageSelect(publishedPages[0])}>
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-3 sm:px-6">
+          <div
+            className="flex min-w-0 max-w-[65%] sm:max-w-[45%] md:max-w-none items-center gap-2.5 sm:gap-3 cursor-pointer select-none"
+            onClick={() => handlePageSelect(publishedPages[0])}
+          >
             {settings.school?.logo ? (
-              <img src={settings.school.logo} alt="Logo" className="h-11 w-11 rounded-xl object-contain shadow-sm border border-slate-100" />
+              <img
+                src={settings.school.logo}
+                alt={schoolName}
+                className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 rounded-xl object-contain shadow-xs border border-slate-100"
+              />
             ) : (
               <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-md ${templateId === 'classic' ? 'rounded-md ring-2 ring-amber-400/50' : ''}`}
+                className={`flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-md ${
+                  templateId === 'classic' ? 'rounded-md ring-2 ring-amber-400/50' : ''
+                }`}
                 style={{ backgroundColor: templateId === 'classic' ? '#78350f' : templateId === 'community' ? '#0f766e' : primaryColor }}
               >
-                <School size={22} />
+                <School size={20} className="sm:hidden" />
+                <School size={22} className="hidden sm:block" />
               </div>
             )}
-            <div>
-              <span className={`block text-lg font-extrabold ${templateId === 'classic' ? 'font-serif text-amber-950' : 'font-heading text-slate-900'}`}>
+            <div className="min-w-0 flex-1">
+              <span className={`block truncate text-sm sm:text-base md:text-lg font-black leading-tight tracking-tight ${
+                templateId === 'classic' ? 'font-serif text-amber-950' : 'font-heading text-slate-900'
+              }`}>
                 {schoolName}
               </span>
-              {motto ? <span className="block text-xs font-medium text-slate-500">{motto}</span> : null}
+              {motto ? (
+                <span className="block truncate text-[10px] sm:text-xs font-medium text-slate-500 leading-tight">
+                  {motto}
+                </span>
+              ) : null}
             </div>
           </div>
 

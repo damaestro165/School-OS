@@ -350,7 +350,11 @@ export default function Website() {
   const [selectedSectionId, setSelectedSectionId] = useState('hero');
   const [activePreviewPage, setActivePreviewPage] = useState('/');
   const [previewDevice, setPreviewDevice] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
-  const [viewMode, setViewMode] = useState('studio'); // 'studio' (3-column) | 'canvas-only' | 'editor-only'
+  const [viewMode, setViewMode] = useState('studio'); // 'studio' (3-column) | 'canvas-only'
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [canvasZoom, setCanvasZoom] = useState(100); // 75, 90, 100, 110
   
   // Data State
   const [loading, setLoading] = useState(true);
@@ -813,7 +817,11 @@ export default function Website() {
   }), [settings, school, pages, posts, media, sessions, announcements]);
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-300">
+    <div className={
+      isFullscreen
+        ? 'fixed inset-0 z-50 overflow-y-auto bg-slate-100 p-4 animate-in fade-in duration-200'
+        : 'space-y-4 animate-in fade-in duration-300'
+    }>
       {/* Top Header Studio Bar */}
       <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
         <div className="flex items-center gap-3">
@@ -831,7 +839,7 @@ export default function Website() {
           </div>
         </div>
 
-        {/* Studio Center Controls: Device Frame Selector & Page Switcher */}
+        {/* Studio Center Controls: Device Frame Selector, Zoom & Panel Toggles */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Active Page Preview Dropdown */}
           <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1">
@@ -858,7 +866,7 @@ export default function Website() {
               className={`rounded-lg p-1.5 text-xs font-bold transition-all ${
                 previewDevice === 'desktop' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
               }`}
-              title="Desktop View (100%)"
+              title="Desktop View (Fluid / Scaled)"
             >
               <Monitor size={15} />
             </button>
@@ -884,17 +892,58 @@ export default function Website() {
             </button>
           </div>
 
-          {/* View Mode Toggle */}
-          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5">
+          {/* Canvas Zoom Level (for Desktop Frame) */}
+          {previewDevice === 'desktop' && (
+            <div className="hidden sm:flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
+              <span className="text-[10px] font-bold text-slate-400">Zoom:</span>
+              <select
+                value={canvasZoom}
+                onChange={(e) => setCanvasZoom(Number(e.target.value))}
+                className="bg-transparent text-[11px] font-bold text-slate-700 focus:outline-none cursor-pointer"
+              >
+                <option value={80}>80%</option>
+                <option value={90}>90%</option>
+                <option value={100}>100%</option>
+              </select>
+            </div>
+          )}
+
+          {/* Panel Visibility & Immersive Fullscreen Mode */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setViewMode(viewMode === 'studio' ? 'canvas-only' : 'studio')}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all ${
-                viewMode === 'studio' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+              onClick={() => setShowLeftPanel(!showLeftPanel)}
+              className={`rounded-xl border p-1.5 text-xs font-bold transition-all ${
+                showLeftPanel ? 'border-slate-200 bg-slate-100 text-slate-800' : 'border-dashed border-slate-300 bg-white text-slate-400'
               }`}
-              title="Toggle Studio 3-Zone vs Focus Canvas"
+              title={showLeftPanel ? 'Hide Left Sidebar' : 'Show Left Sidebar'}
             >
-              {viewMode === 'studio' ? <Columns size={14} /> : <Maximize2 size={14} />}
+              <Columns size={15} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowRightPanel(!showRightPanel)}
+              className={`rounded-xl border p-1.5 text-xs font-bold transition-all ${
+                showRightPanel ? 'border-slate-200 bg-slate-100 text-slate-800' : 'border-dashed border-slate-300 bg-white text-slate-400'
+              }`}
+              title={showRightPanel ? 'Hide Block Inspector' : 'Show Block Inspector'}
+            >
+              <Sliders size={15} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(!isFullscreen)}
+              className={`rounded-xl border px-2 py-1.5 text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                isFullscreen
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+              title={isFullscreen ? 'Exit Immersive Studio' : 'Enter Fullscreen Immersive Studio'}
+            >
+              {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <span className="hidden md:inline">{isFullscreen ? 'Exit Fullscreen' : 'Focus Mode'}</span>
             </button>
           </div>
         </div>
@@ -931,7 +980,7 @@ export default function Website() {
         {/* ========================================================================= */}
         {/* ZONE 1: LEFT PANEL (Navigation & Component Tree) - 3 Columns              */}
         {/* ========================================================================= */}
-        {viewMode === 'studio' && (
+        {showLeftPanel && (
           <aside className="xl:col-span-3 space-y-3">
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
               {/* Vertical Navigation Tabs Dock */}
@@ -1576,24 +1625,43 @@ export default function Website() {
         )}
 
         {/* ========================================================================= */}
-        {/* ZONE 2: CENTER LIVE CANVAS (Interactive Viewport Preview) - 6 Columns     */}
+        {/* ZONE 2: CENTER LIVE CANVAS (Interactive Viewport Preview)                  */}
         {/* ========================================================================= */}
-        <main className={viewMode === 'studio' ? 'xl:col-span-6' : 'xl:col-span-9'}>
+        <main className={
+          showLeftPanel && showRightPanel
+            ? 'xl:col-span-6'
+            : (!showLeftPanel && showRightPanel) || (showLeftPanel && !showRightPanel)
+              ? 'xl:col-span-9'
+              : 'xl:col-span-12'
+        }>
           <div className="sticky top-4 rounded-2xl border border-slate-200 bg-slate-900/5 p-3 shadow-inner">
-            {/* Viewport Frame Header Mockup */}
+            {/* Viewport Frame Header Mockup with Browser-Style URL Bar */}
             <div className="mb-2.5 flex items-center justify-between rounded-xl bg-white px-3 py-2 border border-slate-200 shadow-xs">
-              <div className="flex items-center gap-2">
-                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs font-extrabold text-slate-800">Interactive Canvas View</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="flex h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-xs font-extrabold text-slate-800 shrink-0">Live Canvas</span>
+                <span className="hidden sm:inline-block text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md truncate max-w-[220px]">
+                  {liveUrl}{activePreviewPage === '/' ? '' : activePreviewPage}
+                </span>
               </div>
-              <div className="flex items-center gap-1 text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                <span>{previewDevice === 'mobile' ? '375 × 812' : previewDevice === 'tablet' ? '768 × 1024' : '100% Fluid'}</span>
+              <div className="flex items-center gap-2">
+                {previewDevice === 'desktop' && canvasZoom !== 100 && (
+                  <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                    {canvasZoom}% Zoom
+                  </span>
+                )}
+                <div className="flex items-center gap-1 text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                  <span>{previewDevice === 'mobile' ? '375 × 812' : previewDevice === 'tablet' ? '768 × 1024' : '100% Fluid'}</span>
+                </div>
               </div>
             </div>
 
             {/* Device Canvas Frame */}
             <div className="flex justify-center overflow-x-auto p-1">
               <div
+                style={{
+                  zoom: previewDevice === 'desktop' && canvasZoom !== 100 ? `${canvasZoom}%` : undefined,
+                }}
                 className={`transition-all duration-300 overflow-y-auto max-h-[calc(100vh-230px)] shadow-2xl ${
                   previewDevice === 'mobile'
                     ? 'w-[375px] rounded-[36px] border-[10px] border-slate-900 bg-white ring-4 ring-slate-800/20'
@@ -1621,6 +1689,7 @@ export default function Website() {
                   onSelectSection={(secId) => {
                     setSelectedSectionId(secId);
                     setActiveTab('sections');
+                    setShowRightPanel(true);
                   }}
                 />
               </div>
@@ -1631,7 +1700,7 @@ export default function Website() {
         {/* ========================================================================= */}
         {/* ZONE 3: RIGHT INSPECTOR PANEL (Dynamic Block Properties) - 3 Columns      */}
         {/* ========================================================================= */}
-        {viewMode === 'studio' && (
+        {showRightPanel && (
           <aside className="xl:col-span-3 space-y-3">
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
               <div className="flex items-center justify-between border-b border-slate-100 p-3.5 bg-slate-50/70">
