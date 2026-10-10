@@ -116,6 +116,16 @@ export default function PublicWebsite({
   const schoolName = settings.school?.name || settings.headline || 'Our School';
   const primaryColor = settings.school?.primaryColor || settings.primaryColor || '#1e40af';
   const motto = settings.school?.motto || 'Empowering Minds, Shaping Futures';
+  
+  // Granular Theme Customization Controls
+  const themeConfig = settings.themeConfig || {};
+  const buttonColor = themeConfig.buttonColor || primaryColor;
+  const buttonRadius = themeConfig.buttonRadius || 'rounded-xl';
+  const footerBg = themeConfig.footerBg || (templateId === 'classic' ? '#291807' : templateId === 'community' ? '#042f2e' : '#0f172a');
+  const baseFontSizeClass = themeConfig.baseFontSize === 'sm' ? 'text-sm' : themeConfig.baseFontSize === 'lg' ? 'text-lg' : 'text-base';
+  const headingWeightClass = themeConfig.headingWeight === 'bold' ? 'font-bold' : themeConfig.headingWeight === 'black' ? 'font-black' : 'font-extrabold';
+  const fontFamilyClass = themeConfig.fontFamily === 'serif' ? 'font-serif' : themeConfig.fontFamily === 'rounded' ? 'font-sans tracking-wide' : 'font-sans';
+
   const heroMedia = useMemo(
     () => media.find((item) => item.purpose === 'hero' || item.type === 'hero') || media[0],
     [media]
@@ -414,7 +424,7 @@ export default function PublicWebsite({
   };
 
   return (
-    <div className={`min-h-screen font-sans text-slate-800 ${embedded ? '' : 'w-full'} ${templateId === 'classic' ? 'bg-amber-50/30' : templateId === 'community' ? 'bg-emerald-50/20' : 'bg-slate-50'}`}>
+    <div className={`min-h-screen ${fontFamilyClass} ${baseFontSizeClass} text-slate-800 ${embedded ? '' : 'w-full'} ${templateId === 'classic' ? 'bg-amber-50/30' : templateId === 'community' ? 'bg-emerald-50/20' : 'bg-slate-50'}`}>
       {/* Announcement Bar */}
       {settings.announcement ? (
         <div className={`px-4 py-2.5 text-center text-xs font-bold text-white shadow-sm ${
@@ -444,12 +454,12 @@ export default function PublicWebsite({
               <img
                 src={settings.school.logo}
                 alt={schoolName}
-                className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 rounded-xl object-contain shadow-xs border border-slate-100"
+                className={`h-9 w-9 sm:h-11 sm:w-11 shrink-0 ${buttonRadius} object-contain shadow-xs border border-slate-100`}
               />
             ) : (
               <div
-                className={`flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-md ${
-                  templateId === 'classic' ? 'rounded-md ring-2 ring-amber-400/50' : ''
+                className={`flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center ${buttonRadius} text-white shadow-md ${
+                  templateId === 'classic' ? 'ring-2 ring-amber-400/50' : ''
                 }`}
                 style={{ backgroundColor: templateId === 'classic' ? '#78350f' : templateId === 'community' ? '#0f766e' : primaryColor }}
               >
@@ -458,7 +468,7 @@ export default function PublicWebsite({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <span className={`block truncate text-sm sm:text-base md:text-lg font-black leading-tight tracking-tight ${
+              <span className={`block truncate text-sm sm:text-base md:text-lg ${headingWeightClass} leading-tight tracking-tight ${
                 templateId === 'classic' ? 'font-serif text-amber-950' : 'font-heading text-slate-900'
               }`}>
                 {schoolName}
@@ -477,7 +487,7 @@ export default function PublicWebsite({
                 key={page.id || page._id || page.slug}
                 type="button"
                 onClick={() => handlePageSelect(page)}
-                className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-all ${
+                className={`${buttonRadius} px-3.5 py-2 text-sm font-semibold transition-all ${
                   activeTab === pageKey(page)
                     ? templateId === 'classic'
                       ? 'bg-amber-100/80 text-amber-900 font-bold'
@@ -497,8 +507,8 @@ export default function PublicWebsite({
                 setAdmissionError('');
                 setAdmissionModalOpen(true);
               }}
-              style={{ backgroundColor: primaryColor }}
-              className="ml-2 rounded-lg px-4 py-2 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 hover:opacity-95"
+              style={{ backgroundColor: buttonColor }}
+              className={`ml-2 ${buttonRadius} px-4 py-2 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 hover:opacity-95`}
             >
               Apply for Admission
             </button>
@@ -1424,7 +1434,7 @@ export default function PublicWebsite({
       )}
 
       {/* School Footer */}
-      <footer className="border-t border-slate-200 bg-slate-900 text-slate-400 py-12">
+      <footer style={{ backgroundColor: footerBg }} className="border-t border-slate-200/20 text-slate-400 py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-white">

@@ -175,6 +175,12 @@ const defaultGallery = {
 const defaultThemeConfig = {
   fontFamily: 'sans', // 'sans' | 'serif' | 'rounded'
   accentColor: '#3b82f6',
+  headerBg: 'light', // 'light' | 'dark' | 'glass'
+  footerBg: '#0f172a',
+  buttonColor: '#1e40af',
+  buttonRadius: 'rounded-xl', // 'rounded-none' | 'rounded-md' | 'rounded-xl' | 'rounded-full'
+  baseFontSize: 'base', // 'sm' | 'base' | 'lg'
+  headingWeight: 'extrabold', // 'bold' | 'extrabold' | 'black'
 };
 
 const defaultSections = [
@@ -1315,12 +1321,198 @@ export default function Website() {
                       </div>
                     </div>
 
-                    <div className="space-y-3 pt-2 border-t border-slate-100">
-                      <Input
-                        label="Custom Primary Color Hex"
-                        value={settings.primaryColor || '#1e40af'}
-                        onChange={(e) => setSettings((prev) => ({ ...prev, primaryColor: e.target.value }))}
-                      />
+                    {/* Granular Color Controls */}
+                    <div className="pt-2 border-t border-slate-100 space-y-3">
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block">Custom Colors & Palette Overrides</label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Primary Brand</label>
+                          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1">
+                            <input
+                              type="color"
+                              value={settings.primaryColor || '#1e40af'}
+                              onChange={(e) => setSettings((prev) => ({ ...prev, primaryColor: e.target.value }))}
+                              className="h-7 w-7 rounded-lg cursor-pointer border-0 bg-transparent p-0"
+                            />
+                            <input
+                              type="text"
+                              value={settings.primaryColor || '#1e40af'}
+                              onChange={(e) => setSettings((prev) => ({ ...prev, primaryColor: e.target.value }))}
+                              className="w-full text-xs font-mono font-bold text-slate-700 bg-transparent focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Accent Color</label>
+                          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1">
+                            <input
+                              type="color"
+                              value={settings.themeConfig?.accentColor || '#3b82f6'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), accentColor: e.target.value },
+                                }))
+                              }
+                              className="h-7 w-7 rounded-lg cursor-pointer border-0 bg-transparent p-0"
+                            />
+                            <input
+                              type="text"
+                              value={settings.themeConfig?.accentColor || '#3b82f6'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), accentColor: e.target.value },
+                                }))
+                              }
+                              className="w-full text-xs font-mono font-bold text-slate-700 bg-transparent focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">CTA Buttons</label>
+                          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1">
+                            <input
+                              type="color"
+                              value={settings.themeConfig?.buttonColor || settings.primaryColor || '#1e40af'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), buttonColor: e.target.value },
+                                }))
+                              }
+                              className="h-7 w-7 rounded-lg cursor-pointer border-0 bg-transparent p-0"
+                            />
+                            <input
+                              type="text"
+                              value={settings.themeConfig?.buttonColor || settings.primaryColor || '#1e40af'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), buttonColor: e.target.value },
+                                }))
+                              }
+                              className="w-full text-xs font-mono font-bold text-slate-700 bg-transparent focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Footer Background</label>
+                          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1">
+                            <input
+                              type="color"
+                              value={settings.themeConfig?.footerBg || '#0f172a'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), footerBg: e.target.value },
+                                }))
+                              }
+                              className="h-7 w-7 rounded-lg cursor-pointer border-0 bg-transparent p-0"
+                            />
+                            <input
+                              type="text"
+                              value={settings.themeConfig?.footerBg || '#0f172a'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), footerBg: e.target.value },
+                                }))
+                              }
+                              className="w-full text-xs font-mono font-bold text-slate-700 bg-transparent focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Corner Radius & Button Shape Slider */}
+                    <div className="pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-xs font-bold uppercase tracking-wider text-slate-400">Button & Card Corner Radius</label>
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                          {settings.themeConfig?.buttonRadius || 'rounded-xl'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[
+                          { id: 'rounded-none', label: 'Square', radiusClass: 'rounded-none' },
+                          { id: 'rounded-md', label: 'Subtle', radiusClass: 'rounded-md' },
+                          { id: 'rounded-xl', label: 'Modern', radiusClass: 'rounded-xl' },
+                          { id: 'rounded-full', label: 'Pill', radiusClass: 'rounded-full' },
+                        ].map((rad) => {
+                          const isRadActive = (settings.themeConfig?.buttonRadius || 'rounded-xl') === rad.id;
+                          return (
+                            <button
+                              key={rad.id}
+                              type="button"
+                              onClick={() =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  themeConfig: { ...(prev.themeConfig || defaultThemeConfig), buttonRadius: rad.id },
+                                }))
+                              }
+                              className={`p-2 text-center border text-xs font-bold transition-all ${
+                                isRadActive
+                                  ? 'border-blue-600 bg-blue-50 text-blue-900 ring-1 ring-blue-500'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                              } ${rad.radiusClass}`}
+                            >
+                              {rad.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Typography Scale & Weight */}
+                    <div className="pt-2 border-t border-slate-100 space-y-3">
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block">Typography Scale & Weight</label>
+                      
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Base Font Scale</label>
+                          <select
+                            value={settings.themeConfig?.baseFontSize || 'base'}
+                            onChange={(e) =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                themeConfig: { ...(prev.themeConfig || defaultThemeConfig), baseFontSize: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none"
+                          >
+                            <option value="sm">Compact (14px)</option>
+                            <option value="base">Standard (16px)</option>
+                            <option value="lg">Spacious (18px)</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Headline Weight</label>
+                          <select
+                            value={settings.themeConfig?.headingWeight || 'extrabold'}
+                            onChange={(e) =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                themeConfig: { ...(prev.themeConfig || defaultThemeConfig), headingWeight: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none"
+                          >
+                            <option value="bold">Bold (700)</option>
+                            <option value="extrabold">Extra Bold (800)</option>
+                            <option value="black">Ultra Black (900)</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Top Announcement Bar Text */}
+                    <div className="pt-2 border-t border-slate-100">
                       <Input
                         label="Top Announcement Bar Text"
                         value={settings.announcement}
