@@ -1,6 +1,7 @@
 const prisma = require('../db/prisma');
 const { buckets, slugify, uploadBuffer } = require('../config/supabaseStorage');
 const { ensureClassIds, ensureSubjectIds } = require('../utils/tenantValidation');
+const { generateTemporaryPassword } = require('../utils/generateIds');
 const { hashPassword, serializeUser, toUserRoleEnum } = require('../utils/prismaAdapters');
 
 const staffInclude = {
@@ -28,11 +29,6 @@ const staffInclude = {
   documents: true,
 };
 
-const generateTemporaryPassword = (seed = 'School') => {
-  const suffix = Math.random().toString(36).slice(-4).toUpperCase();
-  return `${String(seed).slice(0, 4)}!${suffix}9`;
-};
-
 const TEMP_PASSWORD_PERMISSION = 'must_change_password';
 
 const withMustChangePassword = (permissions = []) => {
@@ -42,7 +38,7 @@ const withMustChangePassword = (permissions = []) => {
     : [...normalized, TEMP_PASSWORD_PERMISSION];
 };
 
-const syncTeacherAssignments = async (tx, teacherId, subjects, assignedClasses, classTeacherClasses) => {
+const syncTeacherAssignments = async (tx, schoolId, teacherId, subjects, assignedClasses, classTeacherClasses) => {
   if (Array.isArray(subjects)) {
     await tx.teacherSubjectAssignment.deleteMany({ where: { teacherId } });
     if (subjects.length > 0) {
@@ -65,12 +61,12 @@ const syncTeacherAssignments = async (tx, teacherId, subjects, assignedClasses, 
 
   if (Array.isArray(classTeacherClasses)) {
     await tx.class.updateMany({
-      where: { classTeacherId: teacherId },
+      where: { schoolId, classTeacherId: teacherId },
       data: { classTeacherId: null },
     });
     if (classTeacherClasses.length > 0) {
       await tx.class.updateMany({
-        where: { id: { in: classTeacherClasses } },
+        where: { schoolId, id: { in: classTeacherClasses } },
         data: { classTeacherId: teacherId },
       });
     }
@@ -166,7 +162,7 @@ exports.createTeacher = async (req, res, next) => {
         include: staffInclude,
       });
 
-      await syncTeacherAssignments(tx, teacher.id, subjects || [], assignedClasses || [], classTeacherClasses || []);
+      await syncTeacherAssignments(tx, schoolId, teacher.id, subjects || [], assignedClasses || [], classTeacherClasses || []);
       await tx.school.update({
         where: { id: schoolId },
         data: { totalTeachers: { increment: 1 } },
@@ -276,6 +272,7 @@ exports.updateTeacher = async (req, res, next) => {
       if (updateData.subjects || updateData.assignedClasses || updateData.classTeacherClasses) {
         await syncTeacherAssignments(
           tx,
+          schoolId,
           req.params.id,
           updateData.subjects,
           updateData.assignedClasses,

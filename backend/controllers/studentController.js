@@ -1,6 +1,6 @@
 const prisma = require('../db/prisma');
 const { buckets, slugify, uploadBuffer } = require('../config/supabaseStorage');
-const { generateStudentId } = require('../utils/generateIds');
+const { generateStudentId, generateTemporaryPassword } = require('../utils/generateIds');
 const { parseStudentExcel, generateStudentTemplate } = require('../utils/excelParser');
 const { ensureClassIds } = require('../utils/tenantValidation');
 const { hashPassword, serializeStudent } = require('../utils/prismaAdapters');
@@ -16,11 +16,6 @@ const studentInclude = {
 
 const buildStudentPortalEmail = (studentId, schoolSubdomain) =>
   `${String(studentId).toLowerCase()}@${String(schoolSubdomain || 'school').toLowerCase()}.students.schoolos.local`;
-
-const generateTemporaryPassword = (studentId) => {
-  const suffix = Math.random().toString(36).slice(-4).toUpperCase();
-  return `${studentId}!${suffix}`;
-};
 
 const TEMP_PASSWORD_PERMISSION = 'must_change_password';
 
@@ -70,8 +65,8 @@ exports.getStudents = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
     const { classId, status, search, page = 1, limit = 20 } = req.query;
-    const parsedPage = parseInt(page, 10) || 1;
-    const parsedLimit = parseInt(limit, 10) || 20;
+    const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 500);
     const skip = (parsedPage - 1) * parsedLimit;
 
     const where = {

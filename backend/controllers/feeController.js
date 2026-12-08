@@ -198,25 +198,47 @@ exports.deleteFee = async (req, res, next) => {
 exports.recordPayment = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
-    await ensureStudentIds(req.body.student, schoolId);
-    await ensureSessionIds(req.body.session, schoolId);
+    const { sessionId, term, student: studentId, paymentMethod, paymentDate, notes } = req.body;
+    await ensureStudentIds(studentId, schoolId);
+    await ensureSessionIds(sessionId || req.body.session, schoolId);
+    const resolvedSessionId = sessionId || req.body.session;
 
-    const receiptNumber = await generateReceiptNumber(schoolId);
-    const payment = await prisma.payment.create({
-      data: {
-        schoolId,
-        studentId: req.body.student,
-        sessionId: req.body.session,
-        term: toTermEnum(req.body.term),
-        amount: Number(req.body.amount || 0),
-        paymentMethod: toPaymentMethodEnum(req.body.paymentMethod),
-        paymentDate: req.body.paymentDate ? new Date(req.body.paymentDate) : new Date(),
-        receiptNumber,
-        recordedById: req.user.id,
-        notes: req.body.notes || '',
-      },
-      include: paymentInclude,
-    });
+    let payment = null;
+    let lastReceiptErr = null;
+    for (let attempt = 0; attempt < 5 && !payment; attempt += 1) {
+      try {
+        payment = await prisma.$transaction(async (tx) => {
+          const receiptNumber = await generateReceiptNumber(schoolId, tx);
+          return tx.payment.create({
+            data: {
+              schoolId,
+              studentId,
+              sessionId: resolvedSessionId,
+              term: toTermEnum(req.body.term),
+              amount: Number(req.body.amount || 0),
+              paymentMethod: toPaymentMethodEnum(paymentMethod),
+              paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+              receiptNumber,
+              recordedById: req.user.id,
+              notes: notes || '',
+            },
+            include: paymentInclude,
+          });
+        });
+      } catch (err) {
+        lastReceiptErr = err;
+        const isReceiptConflict =
+          err.code === 'P2002' &&
+          (Array.isArray(err.meta?.target)
+            ? err.meta.target.includes('receiptNumber')
+            : String(err.meta?.target || '').includes('receiptNumber'));
+        if (!isReceiptConflict) throw err;
+      }
+    }
+
+    if (!payment) {
+      throw lastReceiptErr || new Error('Unable to allocate unique receipt number');
+    }
 
     // Notify all admins in the school
     const admins = await prisma.user.findMany({
@@ -294,26 +316,47 @@ exports.getOutstandingFees = async (req, res, next) => {
       }, new Map()).values()
     );
 
+    const classIds = Array.from(new Set(groupedFees.map((fee) => fee.classId)));
+    const sessionIds = Array.from(new Set(groupedFees.map((fee) => fee.sessionId)));
+    const terms = Array.from(new Set(groupedFees.map((fee) => fee.term)));
+
+    const [activeStudents, paymentSums] = classIds.length
+      ? await Promise.all([
+          prisma.student.findMany({
+            where: { schoolId, classId: { in: classIds }, status: 'active', isActive: true },
+            select: { id: true, classId: true, firstName: true, lastName: true, studentId: true },
+          }),
+          prisma.payment.groupBy({
+            by: ['studentId', 'sessionId', 'term'],
+            where: {
+              schoolId,
+              status: 'success',
+              sessionId: { in: sessionIds },
+              term: { in: terms },
+              student: { classId: { in: classIds }, status: 'active', isActive: true },
+            },
+            _sum: { amount: true },
+          }),
+        ])
+      : [[], []];
+
+    const studentsByClass = new Map();
+    for (const student of activeStudents) {
+      const list = studentsByClass.get(student.classId) || [];
+      list.push(student);
+      studentsByClass.set(student.classId, list);
+    }
+
+    const paidMap = new Map();
+    for (const row of paymentSums) {
+      paidMap.set(`${row.studentId}:${row.sessionId}:${row.term}`, Number(row._sum?.amount || 0));
+    }
+
     const report = [];
     for (const fee of groupedFees) {
-      const students = await prisma.student.findMany({
-        where: { schoolId, classId: fee.classId, status: 'active', isActive: true },
-        select: { id: true, firstName: true, lastName: true, studentId: true },
-      });
-
+      const students = studentsByClass.get(fee.classId) || [];
       for (const student of students) {
-        const payments = await prisma.payment.findMany({
-          where: {
-            schoolId,
-            studentId: student.id,
-            sessionId: fee.sessionId,
-            term: fee.term,
-            status: 'success',
-          },
-          select: { amount: true },
-        });
-
-        const totalPaid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+        const totalPaid = paidMap.get(`${student.id}:${fee.sessionId}:${fee.term}`) || 0;
         const outstanding = Number(fee.amount || 0) - totalPaid;
 
         if (outstanding > 0) {
@@ -340,8 +383,8 @@ exports.getPayments = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
     const { session, term, page = 1, limit = 20 } = req.query;
-    const parsedPage = parseInt(page, 10) || 1;
-    const parsedLimit = parseInt(limit, 10) || 20;
+    const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 500);
     const skip = (parsedPage - 1) * parsedLimit;
 
     const where = {
@@ -529,42 +572,6 @@ exports.getStudentLedger = async (req, res, next) => {
           currentBalance: balance,
         },
       },
-    });
-  } catch (err) {
-    next(err);
-  }
-};
-exports.deleteFee = async (req, res, next) => {
-  try {
-    const schoolId = req.user.schoolId;
-    const { id } = req.params;
-
-    // 1. Ensure the fee exists and belongs to the active school
-    const fee = await prisma.fee.findFirst({
-      where: { id, schoolId },
-      include: feeInclude,
-    });
-
-    if (!fee) {
-      return res.status(404).json({ success: false, error: 'Fee record not found' });
-    }
-
-    // 2. Delete the fee
-    await prisma.fee.delete({
-      where: { id },
-    });
-
-    // 3. Log the deletion in your audit records
-    await createAuditLog(req, 'DELETE_FEE', {
-      feeId: fee.id,
-      description: fee.description,
-      amount: Number(fee.amount),
-      className: fee.class?.name || 'All Classes',
-    });
-
-    res.status(200).json({
-      success: true,
-      message: 'Fee deleted successfully',
     });
   } catch (err) {
     next(err);

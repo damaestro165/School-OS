@@ -21,7 +21,7 @@ const {
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.route('/')
-  .get(protect, authorize('admin', 'teacher'), getStudents)
+  .get(protect, authorize('admin', 'teacher', 'accountant'), getStudents)
   .post(protect, authorize('admin'), ...validate(studentValidators.create), createStudent);
 
 router.post('/bulk-import', protect, authorize('admin'), upload.single('file'), ...validate(studentValidators.bulkImport), bulkImport);
@@ -32,7 +32,7 @@ router.post('/:id/photo', protect, authorize('admin'), upload.single('photo'), .
 router.post('/:id/portal-access/reset', protect, authorize('admin'), ...validate(studentValidators.studentParam), resetStudentPortalAccess);
 
 router.route('/:id')
-  .get(protect, authorize('admin', 'teacher', 'student'), authorizeStudentRecordAccess('id'), ...validate(studentValidators.studentParam), getStudent)
+  .get(protect, authorize('admin', 'teacher', 'accountant', 'student'), authorizeStudentRecordAccess('id'), ...validate(studentValidators.studentParam), getStudent)
   .put(protect, authorize('admin'), ...validate(studentValidators.update), updateStudent)
   .delete(protect, authorize('admin'), ...validate(studentValidators.studentParam), deleteStudent);
 

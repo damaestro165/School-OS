@@ -86,8 +86,16 @@ const uploadBuffer = async ({ bucket, objectPath, buffer, contentType, cacheCont
   };
 };
 
+const deleteObject = async ({ bucket, objectPath }) => {
+  if (!bucket || !objectPath) return;
+  const client = getSupabaseClient();
+  const { error } = await client.storage.from(bucket).remove([objectPath]);
+  if (error) throw error;
+};
+
 module.exports = {
   buckets,
+  deleteObject,
   getSupabaseClient,
   slugify,
   uploadBuffer,

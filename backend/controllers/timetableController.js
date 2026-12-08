@@ -1,5 +1,6 @@
 const prisma = require('../db/prisma');
 const { createNotification } = require('../utils/notification');
+const { ensureClassIds, ensureSubjectIds } = require('../utils/tenantValidation');
 
 const serializeTimetableEntry = (entry) => {
   if (!entry) return null;
@@ -82,10 +83,45 @@ exports.upsertTimetableEntry = async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'Valid subject is required' });
     }
 
+    await ensureClassIds(classId, schoolId);
+    await ensureSubjectIds(resolvedSubjectId, schoolId);
+
+    const teacher = await prisma.user.findFirst({
+      where: { id: teacherId, schoolId, role: { not: 'STUDENT' }, isActive: true },
+      select: { id: true },
+    });
+    if (!teacher) {
+      return res.status(400).json({ success: false, error: 'Selected teacher does not belong to this school or is inactive' });
+    }
+
+    const conflict = await prisma.timetableEntry.findFirst({
+      where: {
+        schoolId,
+        day,
+        time,
+        ...(id ? { id: { not: id } } : {}),
+        OR: [{ classId }, { teacherId }],
+      },
+      select: { id: true, classId: true, teacherId: true },
+    });
+    if (conflict) {
+      const reason = conflict.classId === classId
+        ? 'This class already has an entry scheduled at that day and time'
+        : 'This teacher is already scheduled for another class at that day and time';
+      return res.status(409).json({ success: false, error: reason });
+    }
+
     let entry;
     if (id) {
-      entry = await prisma.timetableEntry.update({
+      const existing = await prisma.timetableEntry.findFirst({
         where: { id, schoolId },
+        select: { id: true },
+      });
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Timetable entry not found' });
+      }
+      entry = await prisma.timetableEntry.update({
+        where: { id: existing.id },
         data: {
           classId,
           day,

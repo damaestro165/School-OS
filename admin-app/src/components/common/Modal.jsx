@@ -40,14 +40,14 @@ export function ConfirmModal({
   confirmValue = '',
   confirmPlaceholder = 'Type name here to confirm'
 }) {
-  if (!isOpen) return null;
-
   const isDanger = confirmClass.includes('danger');
   const [inputValue, setInputValue] = useState('');
 
   useEffect(() => {
     setInputValue('');
   }, [isOpen]);
+
+  if (!isOpen) return null;
 
   const safeConfirmValue = confirmValue ? String(confirmValue) : '';
   const matchesConfirmValue = safeConfirmValue

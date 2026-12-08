@@ -27,6 +27,7 @@ import {
   Menu,
   MessageSquare,
   Phone,
+  Plus,
   Quote,
   School,
   Send,
@@ -41,6 +42,59 @@ import {
   Zap,
 } from 'lucide-react';
 import { websiteService } from '../services';
+import { sanitizeHtml } from '../utils/sanitizeHtml';
+import {
+  defaultAcademics,
+  defaultAdmissions,
+  defaultFaqs,
+  defaultGallery,
+  defaultPrincipal,
+  defaultSections,
+  defaultStats,
+  defaultTestimonials,
+} from '../constants/websiteDefaults';
+
+const toEmbedVideoUrl = (rawUrl = '') => {
+  const value = String(rawUrl || '').trim();
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('youtube.com')) {
+      const v = parsed.searchParams.get('v');
+      if (v) return `https://www.youtube.com/embed/${v}`;
+      if (parsed.pathname.startsWith('/embed/')) return value;
+    }
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.replace(/^\//, '');
+      if (id) return `https://www.youtube.com/embed/${id}`;
+    }
+    if (host.includes('vimeo.com')) {
+      const id = parsed.pathname.split('/').filter(Boolean).pop();
+      if (id && /^\d+$/.test(id)) return `https://player.vimeo.com/video/${id}`;
+    }
+  } catch (_err) {
+    return null;
+  }
+  return null;
+};
+
+const getSectionContainerClasses = (sectionStyle = {}, defaultBg = '') => {
+  const bgMap = {
+    default: defaultBg,
+    light: 'bg-white',
+    tinted: 'bg-slate-100/70',
+    dark: 'bg-slate-900 text-white',
+  };
+  const padMap = {
+    compact: 'py-8',
+    normal: 'py-12',
+    spacious: 'py-20',
+  };
+  const bgClass = bgMap[sectionStyle.background] ?? defaultBg;
+  const padClass = padMap[sectionStyle.padding] ?? '';
+  return { bgClass, padClass, isDark: sectionStyle.background === 'dark' };
+};
 
 const normalizeSlug = (value = '') => {
   const cleaned = String(value || '').replace(/^\/+|\/+$/g, '');
@@ -72,6 +126,7 @@ function RenderDynamicIcon({ name, className = 'w-6 h-6' }) {
 export default function PublicWebsite({
   data = {},
   embedded = false,
+  previewClean = false,
   initialSlug = '/',
   onNavigate,
   schoolHint = '',
@@ -79,6 +134,8 @@ export default function PublicWebsite({
   onSelectSection = null,
   onToggleSection = null,
   onDeleteSection = null,
+  onInlineUpdate = null,
+  onInsertSectionAfter = null,
 }) {
   const {
     settings = {},
@@ -96,6 +153,9 @@ export default function PublicWebsite({
   const [admissionModalOpen, setAdmissionModalOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const [inlineEditField, setInlineEditField] = useState(null);
+  const [inlineEditValue, setInlineEditValue] = useState('');
+  const isEditingCanvas = embedded && !previewClean;
 
   // Contact / Inquiry state
   const [inquiryForm, setInquiryForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
@@ -119,7 +179,7 @@ export default function PublicWebsite({
 
   const templateId = settings.templateId || 'modern';
   const schoolName = settings.school?.name || settings.headline || 'Our School';
-  const primaryColor = settings.school?.primaryColor || settings.primaryColor || '#1e40af';
+  const primaryColor = settings.primaryColor || settings.school?.primaryColor || '#1e40af';
   const motto = settings.school?.motto || 'Empowering Minds, Shaping Futures';
   
   // Granular Theme Customization Controls
@@ -135,6 +195,7 @@ export default function PublicWebsite({
     () => media.find((item) => item.purpose === 'hero' || item.type === 'hero') || media[0],
     [media]
   );
+  const heroImageUrl = settings.heroImageUrl || heroMedia?.publicUrl || '';
 
   const publishedPages = useMemo(
     () => (pages.length ? pages : [
@@ -204,95 +265,27 @@ export default function PublicWebsite({
   };
 
   const publishedPosts = useMemo(
-    () => (posts.length ? posts : [
-      {
-        id: 'p1',
-        title: 'Welcome to the New Academic Session',
-        category: 'News',
-        excerpt: 'We are thrilled to welcome all students, parents, and faculty back for a successful term.',
-        contentHtml: '<p>We are thrilled to welcome all students, parents, and faculty back for a successful term. Our academic programs, extracurricular offerings, and faculty guidance remain committed to student success.</p>',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'p2',
-        title: 'Admissions Open for 2026/2027 Academic Session',
-        category: 'Admissions',
-        excerpt: 'Application forms for new admissions are now available online and at the administrative office.',
-        contentHtml: '<p>Application forms for new admissions are now available online and at the administrative office. We invite prospective families to submit their applications early to reserve entrance assessment dates.</p>',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'p3',
-        title: 'Annual Sports & Cultural Festival Announced',
-        category: 'Events',
-        excerpt: 'Join us next month for our annual celebration of athletic and creative talent.',
-        contentHtml: '<p>Join us next month for our annual celebration of athletic and creative talent. Events include track & field competitions, musical performances, and art showcases.</p>',
-        createdAt: new Date().toISOString(),
-      },
-    ]),
-    [posts]
+    () => (Array.isArray(posts) ? posts.filter((p) => !p.status || p.status === 'published' || embedded) : []),
+    [posts, embedded]
   );
 
-  // Synced Academic Session & Calendar
-  const currentSession = settings.school?.currentSession || sessions[0] || {
-    name: '2025/2026 Academic Session',
-    terms: [
-      { name: 'First Term', startDate: '2025-09-08', endDate: '2025-12-19' },
-      { name: 'Second Term', startDate: '2026-01-12', endDate: '2026-04-10' },
-      { name: 'Third Term', startDate: '2026-04-27', endDate: '2026-07-24' },
-    ],
-  };
-
-  const currentTermName = settings.school?.currentTerm || 'First Term';
+  // Synced Academic Session & Calendar (no fake hardcoded dates)
+  const currentSession = settings.school?.currentSession || (Array.isArray(sessions) && sessions[0]) || null;
+  const currentTermName = settings.school?.currentTerm || '';
 
   // Synced Public Announcements
-  const publicAnnouncements = useMemo(() => {
-    if (announcements && announcements.length > 0) return announcements;
-    return [
-      {
-        _id: 'a1',
-        title: 'Entrance Examination Dates for Incoming Students',
-        message: 'The First Batch of Entrance Examinations and assessments for new academic admissions will hold on Saturday, 18th July. Registered parents should check their emails for candidate venue details.',
-        priority: 'urgent',
-        publishedAt: new Date().toISOString(),
-      },
-      {
-        _id: 'a2',
-        title: 'Resumption Protocol & School Uniform Fitting',
-        message: 'The school administrative store is open Mondays through Fridays from 9:00 AM to 3:00 PM for collection of school uniforms, sports kits, and customized exercise books.',
-        priority: 'important',
-        publishedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-      },
-      {
-        _id: 'a3',
-        title: 'STEM & Robotics Exhibition Open House',
-        message: 'We warmly invite parents and prospective families to our annual Student Science & Innovation Fair on the campus main grounds.',
-        priority: 'general',
-        publishedAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-      },
-    ];
-  }, [announcements]);
+  const publicAnnouncements = useMemo(
+    () => (Array.isArray(announcements) ? announcements : []),
+    [announcements]
+  );
 
-  // Extract configured sections or fall back to defaults
-  const customSections = settings.sections || [
-    { id: 'hero', type: 'hero', enabled: true, title: 'Hero Banner' },
-    { id: 'stats', type: 'stats', enabled: true, title: 'Key Metrics' },
-    { id: 'announcements', type: 'announcements', enabled: true, title: 'Public Notice Board' },
-    { id: 'principal', type: 'principal', enabled: true, title: "Principal's Welcome" },
-    { id: 'academics', type: 'academics', enabled: true, title: 'Academic Programs' },
-    { id: 'calendar', type: 'calendar', enabled: true, title: 'Academic Calendar & Dates' },
-    { id: 'admissions', type: 'admissions', enabled: true, title: 'Admissions CTA' },
-    { id: 'gallery', type: 'gallery', enabled: true, title: 'Campus Gallery' },
-    { id: 'news', type: 'news', enabled: true, title: 'News & Updates' },
-    { id: 'testimonials', type: 'testimonials', enabled: true, title: 'Parent Testimonials' },
-    { id: 'faq', type: 'faq', enabled: true, title: 'Frequently Asked Questions' },
-    { id: 'contact', type: 'contact', enabled: true, title: 'Contact & Map' },
-  ];
+  const customSections = settings.sections || defaultSections;
 
   const sectionWrapperProps = (sectionId, label) => {
-    if (!embedded || !onSelectSection) return {};
+    if (!isEditingCanvas || !onSelectSection) return { 'data-section-id': sectionId };
     const isSelected = selectedSectionId === sectionId;
     return {
+      'data-section-id': sectionId,
       onClick: (e) => {
         e.stopPropagation();
         onSelectSection(sectionId);
@@ -302,12 +295,12 @@ export default function PublicWebsite({
           ? 'ring-3 ring-blue-600 ring-offset-2 z-20 shadow-xl'
           : 'hover:ring-2 hover:ring-blue-400/80 hover:ring-offset-1'
       }`,
-      title: `Click to customize ${label}`,
+      title: `Click to customize ${label} (double-click headline to edit inline)`,
     };
   };
 
   const renderSectionBadge = (sectionId, label) => {
-    if (!embedded) return null;
+    if (!isEditingCanvas) return null;
     const isSelected = selectedSectionId === sectionId;
     return (
       <div className={`absolute top-3 right-3 z-30 flex items-center gap-1.5 transition-all ${
@@ -350,109 +343,100 @@ export default function PublicWebsite({
     );
   };
 
-  // Principal Config
-  const principalConfig = settings.principal || {
-    name: 'Dr. Sarah Jenkins',
-    title: 'Principal & Head of School',
-    quote: 'Education is not just preparation for life; education is life itself. We nurture every child to discover their innate potential and lead with integrity.',
-    bio: 'With over 20 years in international education, our leadership team ensures rigorous academic standards paired with empathetic pastoral care.',
-    imageUrl: '',
+  const startInlineEdit = (field, value, e) => {
+    if (!isEditingCanvas || !onInlineUpdate) return;
+    e.stopPropagation();
+    setInlineEditField(field);
+    setInlineEditValue(value || '');
   };
 
+  const commitInlineEdit = () => {
+    if (inlineEditField && onInlineUpdate) {
+      onInlineUpdate(inlineEditField, inlineEditValue);
+    }
+    setInlineEditField(null);
+  };
+
+  const renderInlineHeadline = (className) => {
+    if (inlineEditField === 'headline') {
+      return (
+        <input
+          autoFocus
+          value={inlineEditValue}
+          onChange={(e) => setInlineEditValue(e.target.value)}
+          onBlur={commitInlineEdit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitInlineEdit();
+            if (e.key === 'Escape') setInlineEditField(null);
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full rounded-lg bg-white/15 px-3 py-1 text-white ring-2 ring-blue-400 focus:outline-none text-2xl sm:text-4xl font-bold"
+        />
+      );
+    }
+    return (
+      <h1
+        onDoubleClick={(e) => startInlineEdit('headline', settings.headline || `Welcome to ${schoolName}`, e)}
+        className={`${className} ${isEditingCanvas ? 'hover:underline decoration-dashed decoration-white/50 underline-offset-4' : ''}`}
+        title={isEditingCanvas ? 'Double-click to edit headline inline' : undefined}
+      >
+        {settings.headline || `Welcome to ${schoolName}`}
+      </h1>
+    );
+  };
+
+  const renderInsertDivider = (index) => {
+    if (!isEditingCanvas || !onInsertSectionAfter) return null;
+    return (
+      <div className="group/insert relative h-2 z-30 flex items-center justify-center">
+        <div className="h-0.5 w-full bg-blue-500/0 group-hover/insert:bg-blue-500/60 transition-colors" />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onInsertSectionAfter(index);
+          }}
+          className="absolute opacity-0 group-hover/insert:opacity-100 inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1 text-[10px] font-bold text-white shadow-md hover:bg-blue-700 transition-all"
+        >
+          <Plus size={11} /> Insert Section
+        </button>
+      </div>
+    );
+  };
+
+  const safeOpenAdmissionModal = () => {
+    if (isEditingCanvas) {
+      onSelectSection?.('admissions');
+      return;
+    }
+    setAdmissionSuccess('');
+    setAdmissionError('');
+    setAdmissionModalOpen(true);
+  };
+
+  // Principal Config
+  const principalConfig = settings.principal || defaultPrincipal;
+
   // FAQ Config
-  const faqList = settings.faqs || [
-    {
-      q: 'What is the admission procedure for new students?',
-      a: 'Parents can fill out the online preliminary admission form. Once received, our admissions team will schedule an assessment date and campus tour for your child.',
-    },
-    {
-      q: 'Are scholarship programs available for outstanding students?',
-      a: 'Yes, we offer academic, athletic, and creative arts merit scholarships for qualifying students entering primary and secondary levels.',
-    },
-    {
-      q: 'What extracurricular activities and clubs are offered?',
-      a: 'We offer robotics, chess, debate club, swimming, musical ensemble, football, coding, and environmental conservation clubs.',
-    },
-    {
-      q: 'How do parents stay updated on student academic progress?',
-      a: 'Parents receive real-time updates through our School-OS Parent Portal, including attendance, term report cards, teacher notes, and fee status.',
-    },
-  ];
+  const faqList = settings.faqs || defaultFaqs;
 
   // Testimonials Config
-  const testimonials = settings.testimonials || [
-    {
-      name: 'Mrs. Adebayo C.',
-      role: 'Parent of Grade 5 Student',
-      comment: 'Enrolling our daughter here was the best decision. Her confidence, reading proficiency, and creative thinking have blossomed tremendously!',
-      rating: 5,
-    },
-    {
-      name: 'Mr. David O.',
-      role: 'High School Alumni Parent',
-      comment: 'The teachers go above and beyond. The digital portal also keeps us seamlessly informed on grades, attendance, and school events.',
-      rating: 5,
-    },
-    {
-      name: 'Dr. Kimberly Adams',
-      role: 'Parent of Grade 8 Student',
-      comment: 'Exceptional STEM curriculum and supportive faculty. The school culture truly fosters both character and academic brilliance.',
-      rating: 5,
-    },
-  ];
+  const testimonials = settings.testimonials || defaultTestimonials;
 
   // Dynamic Key Metrics / Stats Config
-  const defaultStats = [
-    { id: '1', label: 'Academic Level', value: 'Primary & Secondary', icon: 'GraduationCap' },
-    { id: '2', label: 'Curriculum', value: 'STEM & Arts', icon: 'BookOpen' },
-    { id: '3', label: 'Pass Rate', value: '99.4% Distinction', icon: 'Award' },
-    { id: '4', label: 'Accreditation', value: 'Government Approved', icon: 'CheckCircle2' },
-  ];
   const statsList = settings.stats && settings.stats.length > 0 ? settings.stats : defaultStats;
 
   // Dynamic Academic Curricula Config
-  const academicsConfig = settings.academics || {
-    title: 'Academic Curricula & Pathways',
-    subtitle: 'Designed to ignite curiosity, develop analytical rigor, and nurture creative leadership.',
-    programs: [
-      {
-        id: 'early-years',
-        title: 'Early Years & Kindergarten',
-        description: 'Play-based foundational literacy, numeracy, and sensory development in a nurturing, safe environment.',
-        icon: 'Sparkles',
-        color: 'blue',
-      },
-      {
-        id: 'primary',
-        title: 'Primary & Junior School',
-        description: 'Core mastery in STEM, language, social studies, and creative expression with interactive learning tech.',
-        icon: 'BookOpen',
-        color: 'emerald',
-      },
-      {
-        id: 'secondary',
-        title: 'Senior Secondary & Pre-Varsity',
-        description: 'Specialized sciences, business, and arts tracks with college prep, mentoring, and university placement.',
-        icon: 'GraduationCap',
-        color: 'purple',
-      },
-    ],
-  };
+  const academicsConfig = settings.academics || defaultAcademics;
 
   // Dynamic Admissions CTA Config
   const admissionsConfig = settings.admissions || {
-    badge: `Admissions Open for ${currentSession.name || '2026/2027'}`,
-    headline: 'Take the First Step Toward Your Child’s Future',
-    description: 'Spaces are limited. Apply online today or schedule a guided campus tour with our admissions council.',
-    buttonText: 'Apply Online Now',
+    ...defaultAdmissions,
+    badge: currentSession?.name ? `Admissions Open for ${currentSession.name}` : defaultAdmissions.badge,
   };
 
   // Dynamic Campus Gallery Config
-  const galleryConfig = settings.gallery || {
-    title: 'Campus Facilities & Life',
-    subtitle: 'Explore learning labs, sports arenas, and vibrant student activities.',
-    layout: 'grid',
-  };
+  const galleryConfig = settings.gallery || defaultGallery;
 
   return (
     <div className={`min-h-screen ${fontFamilyClass} ${baseFontSizeClass} text-slate-800 ${embedded ? '' : 'w-full'} ${templateId === 'classic' ? 'bg-amber-50/30' : templateId === 'community' ? 'bg-emerald-50/20' : 'bg-slate-50'}`}>
@@ -622,22 +606,30 @@ export default function PublicWebsite({
                         </div>
 
                         <div className="md:col-span-5">
-                          <div className="rounded-xl border border-amber-400/30 bg-amber-950/60 p-6 text-amber-100 shadow-2xl backdrop-blur-md">
-                            <div className="flex items-center gap-3 border-b border-amber-400/20 pb-4">
-                              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-amber-500 text-slate-950 font-serif font-bold text-lg">
-                                {schoolName[0] || 'S'}
+                          {heroImageUrl ? (
+                            <img
+                              src={heroImageUrl}
+                              alt={schoolName}
+                              className="aspect-[4/3] w-full rounded-xl object-cover shadow-2xl ring-2 ring-amber-400/30"
+                            />
+                          ) : (
+                            <div className="rounded-xl border border-amber-400/30 bg-amber-950/60 p-6 text-amber-100 shadow-2xl backdrop-blur-md">
+                              <div className="flex items-center gap-3 border-b border-amber-400/20 pb-4">
+                                <div className="flex h-10 w-10 items-center justify-center rounded-md bg-amber-500 text-slate-950 font-serif font-bold text-lg">
+                                  {schoolName[0] || 'S'}
+                                </div>
+                                <div>
+                                  <p className="font-serif text-base font-bold text-amber-50">{schoolName}</p>
+                                  <p className="text-xs text-amber-300">Official Portal</p>
+                                </div>
                               </div>
-                              <div>
-                                <p className="font-serif text-base font-bold text-amber-50">{schoolName}</p>
-                                <p className="text-xs text-amber-300">Official Portal</p>
+                              <div className="mt-4 space-y-3 text-xs leading-relaxed text-amber-200/80">
+                                <p>• Rigorous educational standards across arts, sciences, and humanities.</p>
+                                <p>• Dedicated faculty committed to personal character development.</p>
+                                <p>• State-of-the-art learning centers and library resources.</p>
                               </div>
                             </div>
-                            <div className="mt-4 space-y-3 text-xs leading-relaxed text-amber-200/80">
-                              <p>• Rigorous educational standards across arts, sciences, and humanities.</p>
-                              <p>• Dedicated faculty committed to personal character development.</p>
-                              <p>• State-of-the-art learning centers and library resources.</p>
-                            </div>
-                          </div>
+                          )}
                         </div>
                       </div>
                     </section>
@@ -666,9 +658,9 @@ export default function PublicWebsite({
                         </div>
 
                         <div>
-                          {heroMedia?.publicUrl ? (
+                          {heroImageUrl ? (
                             <img
-                              src={heroMedia.publicUrl}
+                              src={heroImageUrl}
                               alt="School community"
                               className="aspect-[4/3] w-full rounded-3xl object-cover shadow-2xl ring-4 ring-white/10"
                             />
@@ -722,10 +714,10 @@ export default function PublicWebsite({
                         </div>
 
                         <div className="relative">
-                          {heroMedia?.publicUrl ? (
+                          {heroImageUrl ? (
                             <img
-                              src={heroMedia.publicUrl}
-                              alt={heroMedia.altText || 'School banner'}
+                              src={heroImageUrl}
+                              alt={heroMedia?.altText || 'School banner'}
                               className="aspect-[4/3] w-full rounded-2xl object-cover shadow-2xl ring-1 ring-white/10"
                             />
                           ) : (
@@ -775,65 +767,85 @@ export default function PublicWebsite({
 
             // 3. PUBLIC NOTICE BOARD & ANNOUNCEMENTS SYNC
             if (sec.type === 'announcements' || sec.id === 'announcements') {
+              if (!embedded && publicAnnouncements.length === 0) return null;
+              const styleCfg = getSectionContainerClasses(settings.sectionStyles?.announcements, '');
               return (
                 <div key={sec.id} {...sectionWrapperProps('announcements', 'Notice Board')}>
                   {renderSectionBadge('announcements', 'Notice Board')}
-                  <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-                      <div>
-                        <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-extrabold text-blue-700 mb-2 border border-blue-100">
-                          <Megaphone size={13} className="text-blue-600" /> Official Notice Board
-                        </div>
-                        <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">School Announcements & Notices</h2>
-                        <p className="text-xs text-slate-500 mt-1">Live updates directly from administrative & academic council.</p>
-                      </div>
-                      <span className="text-xs font-bold text-slate-400">
-                        Showing {publicAnnouncements.slice(0, 3).length} Latest Bulletins
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                      {publicAnnouncements.slice(0, 3).map((ann) => {
-                        const isUrgent = ann.priority === 'urgent' || ann.priority === 'URGENT';
-                        const isImportant = ann.priority === 'important' || ann.priority === 'IMPORTANT';
-                        return (
-                          <div
-                            key={ann._id || ann.id}
-                            onClick={() => setSelectedAnnouncement(ann)}
-                            className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md cursor-pointer"
-                          >
-                            <div className="space-y-3">
-                              <div className="flex items-center justify-between">
-                                <span className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
-                                  isUrgent
-                                    ? 'bg-red-50 text-red-700 border border-red-200'
-                                    : isImportant
-                                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                      : 'bg-blue-50 text-blue-700 border border-blue-100'
-                                }`}>
-                                  {isUrgent ? <AlertTriangle size={12} /> : <Info size={12} />}
-                                  {ann.priority || 'General'}
-                                </span>
-                                <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
-                                  <Clock size={12} /> {new Date(ann.publishedAt || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                                </span>
-                              </div>
-
-                              <h3 className="text-base font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2">
-                                {ann.title}
-                              </h3>
-
-                              <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
-                                {ann.message}
-                              </p>
-                            </div>
-
-                            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                              <span className="font-extrabold text-blue-600 group-hover:underline">Read Full Notice →</span>
-                            </div>
+                  <section className={`${styleCfg.bgClass} ${styleCfg.padClass || 'py-12'}`}>
+                    <div className="mx-auto max-w-7xl px-4 sm:px-6">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+                        <div>
+                          <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-extrabold text-blue-700 mb-2 border border-blue-100">
+                            <Megaphone size={13} className="text-blue-600" /> Official Notice Board
                           </div>
-                        );
-                      })}
+                          <h2 className={`text-2xl font-extrabold sm:text-3xl ${styleCfg.isDark ? 'text-white' : 'text-slate-900'}`}>
+                            School Announcements & Notices
+                          </h2>
+                          <p className={`text-xs mt-1 ${styleCfg.isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+                            Live updates directly from administrative & academic council.
+                          </p>
+                        </div>
+                        {publicAnnouncements.length > 0 ? (
+                          <span className="text-xs font-bold text-slate-400">
+                            Showing {publicAnnouncements.slice(0, 3).length} Latest Bulletins
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {publicAnnouncements.length > 0 ? (
+                        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                          {publicAnnouncements.slice(0, 3).map((ann) => {
+                            const isUrgent = ann.priority === 'urgent' || ann.priority === 'URGENT';
+                            const isImportant = ann.priority === 'important' || ann.priority === 'IMPORTANT';
+                            return (
+                              <div
+                                key={ann._id || ann.id}
+                                onClick={() => setSelectedAnnouncement(ann)}
+                                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md cursor-pointer"
+                              >
+                                <div className="space-y-3">
+                                  <div className="flex items-center justify-between">
+                                    <span className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
+                                      isUrgent
+                                        ? 'bg-red-50 text-red-700 border border-red-200'
+                                        : isImportant
+                                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                          : 'bg-blue-50 text-blue-700 border border-blue-100'
+                                    }`}>
+                                      {isUrgent ? <AlertTriangle size={12} /> : <Info size={12} />}
+                                      {ann.priority || 'General'}
+                                    </span>
+                                    <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
+                                      <Clock size={12} /> {new Date(ann.publishedAt || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                    </span>
+                                  </div>
+
+                                  <h3 className="text-base font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2">
+                                    {ann.title}
+                                  </h3>
+
+                                  <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
+                                    {ann.message}
+                                  </p>
+                                </div>
+
+                                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                                  <span className="font-extrabold text-blue-600 group-hover:underline">Read Full Notice →</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-8 text-center">
+                          <Megaphone className="mx-auto text-slate-400" size={26} />
+                          <p className="mt-2 text-sm font-bold text-slate-700">No public announcements yet</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Published notices with audience set to &ldquo;All&rdquo; appear here automatically.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </section>
                 </div>
@@ -842,87 +854,79 @@ export default function PublicWebsite({
 
             // 4. ACADEMIC CALENDAR & EVENTS SYNC
             if (sec.type === 'calendar' || sec.id === 'calendar') {
-              const termsList = currentSession.terms || [];
+              if (!embedded && !currentSession) return null;
+              const termsList = currentSession?.terms || [];
+              const styleCfg = getSectionContainerClasses(settings.sectionStyles?.calendar, 'border-t border-slate-200 bg-gradient-to-b from-slate-50 to-white');
               return (
                 <div key={sec.id} {...sectionWrapperProps('calendar', 'Academic Calendar')}>
                   {renderSectionBadge('calendar', 'Academic Calendar')}
-                  <section className="border-t border-slate-200 bg-gradient-to-b from-slate-50 to-white py-14">
+                  <section className={`${styleCfg.bgClass} ${styleCfg.padClass || 'py-14'}`}>
                     <div className="mx-auto max-w-7xl px-4 sm:px-6">
                       <div className="text-center max-w-2xl mx-auto mb-10">
                         <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 mb-2 border border-emerald-200">
                           <CalendarDays size={13} className="text-emerald-600" /> Academic Term Schedule
                         </div>
-                        <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-                          {currentSession.name || 'Academic Calendar & Dates'}
+                        <h2 className={`text-2xl font-extrabold sm:text-3xl ${styleCfg.isDark ? 'text-white' : 'text-slate-900'}`}>
+                          {currentSession?.name || 'Academic Calendar & Dates'}
                         </h2>
-                        <p className="mt-2 text-xs sm:text-sm text-slate-600">
+                        <p className={`mt-2 text-xs sm:text-sm ${styleCfg.isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                           Official resumption, assessment schedules, and holiday periods for prospective and returning students.
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-                        {['First Term', 'Second Term', 'Third Term'].map((termTitle, idx) => {
-                          const termData = termsList.find((t) => t.name?.toLowerCase().includes(termTitle.toLowerCase())) || termsList[idx] || {};
-                          const isCurrent = currentTermName?.toLowerCase().includes(termTitle.toLowerCase()) || (idx === 0 && !currentTermName);
-                          const startDateFormatted = formatCalendarDate(termData.startDate);
-                          const endDateFormatted = formatCalendarDate(termData.endDate);
+                      {currentSession ? (
+                        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+                          {['First Term', 'Second Term', 'Third Term'].map((termTitle, idx) => {
+                            const termData = termsList.find((t) => t.name?.toLowerCase().includes(termTitle.toLowerCase())) || termsList[idx] || {};
+                            const isCurrent = currentTermName?.toLowerCase().includes(termTitle.toLowerCase()) || (idx === 0 && !currentTermName);
+                            const startDateFormatted = formatCalendarDate(termData.startDate);
+                            const endDateFormatted = formatCalendarDate(termData.endDate);
 
-                          return (
-                            <div
-                              key={termTitle}
-                              className={`relative rounded-3xl border p-6 transition-all shadow-sm ${
-                                isCurrent
-                                  ? 'border-blue-500 bg-white ring-2 ring-blue-500/20 shadow-lg'
-                                  : 'border-slate-200 bg-white hover:border-slate-300'
-                              }`}
-                            >
-                              {isCurrent && (
-                                <div className="absolute -top-3 left-6 rounded-full bg-blue-600 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-sm flex items-center gap-1">
-                                  <Sparkles size={11} /> Current Active Term
+                            return (
+                              <div
+                                key={termTitle}
+                                className={`relative rounded-3xl border p-6 transition-all shadow-sm ${
+                                  isCurrent
+                                    ? 'border-blue-500 bg-white ring-2 ring-blue-500/20 shadow-lg'
+                                    : 'border-slate-200 bg-white hover:border-slate-300'
+                                }`}
+                              >
+                                {isCurrent && (
+                                  <div className="absolute -top-3 left-6 rounded-full bg-blue-600 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-sm flex items-center gap-1">
+                                    <Sparkles size={11} /> Current Active Term
+                                  </div>
+                                )}
+
+                                <div className="flex items-center justify-between pt-1">
+                                  <h3 className="text-lg font-extrabold text-slate-900">{termTitle}</h3>
+                                  <div className={`flex h-8 w-8 items-center justify-center rounded-xl font-bold text-xs ${
+                                    isCurrent ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-600'
+                                  }`}>
+                                    0{idx + 1}
+                                  </div>
                                 </div>
-                              )}
 
-                              <div className="flex items-center justify-between pt-1">
-                                <h3 className="text-lg font-extrabold text-slate-900">{termTitle}</h3>
-                                <div className={`flex h-8 w-8 items-center justify-center rounded-xl font-bold text-xs ${
-                                  isCurrent ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-600'
-                                }`}>
-                                  0{idx + 1}
+                                <div className="mt-4 rounded-xl bg-slate-50 p-3 border border-slate-100 space-y-1.5">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="font-semibold text-slate-500">Resumption:</span>
+                                    <span className="font-bold text-slate-800">{startDateFormatted || 'To be announced'}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="font-semibold text-slate-500">Vacation:</span>
+                                    <span className="font-bold text-slate-800">{endDateFormatted || 'To be announced'}</span>
+                                  </div>
                                 </div>
                               </div>
-
-                              <div className="mt-4 rounded-xl bg-slate-50 p-3 border border-slate-100 space-y-1.5">
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="font-semibold text-slate-500">Resumption:</span>
-                                  <span className="font-bold text-slate-800">{startDateFormatted || 'Announced Shortly'}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="font-semibold text-slate-500">Vacation:</span>
-                                  <span className="font-bold text-slate-800">{endDateFormatted || 'Announced Shortly'}</span>
-                                </div>
-                              </div>
-
-                              <div className="mt-5 space-y-2 text-xs">
-                                <p className="font-bold text-slate-800 text-[11px] uppercase tracking-wider text-slate-400">Key Term Highlights</p>
-                                <ul className="space-y-1.5 text-slate-600">
-                                  <li className="flex items-center gap-2">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
-                                    <span>Continuous Assessments & Quizzes</span>
-                                  </li>
-                                  <li className="flex items-center gap-2">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
-                                    <span>Mid-Term Open Day & Parent Review</span>
-                                  </li>
-                                  <li className="flex items-center gap-2">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
-                                    <span>Term Examination & Digital Reports</span>
-                                  </li>
-                                </ul>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-8 text-center">
+                          <CalendarDays className="mx-auto text-slate-400" size={26} />
+                          <p className="mt-2 text-sm font-bold text-slate-700">No academic session configured yet</p>
+                          <p className="mt-1 text-xs text-slate-500">Configure term dates in School-OS Academics to display them here.</p>
+                        </div>
+                      )}
                     </div>
                   </section>
                 </div>
@@ -1057,84 +1061,135 @@ export default function PublicWebsite({
 
             // 8. CAMPUS GALLERY
             if (sec.type === 'gallery' || sec.id === 'gallery') {
+              const galleryLayout = settings.sectionStyles?.gallery?.layout || galleryConfig.layout || 'grid';
+              const styleCfg = getSectionContainerClasses(settings.sectionStyles?.gallery, '');
+              if (!embedded && media.length === 0) return null;
               return (
                 <div key={sec.id} {...sectionWrapperProps('gallery', 'Campus Life Gallery')}>
                   {renderSectionBadge('gallery', 'Campus Life Gallery')}
-                  {media.length > 0 ? (
-                    <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+                  <section className={`${styleCfg.bgClass} ${styleCfg.padClass || 'py-12'}`}>
+                    <div className="mx-auto max-w-7xl px-4 sm:px-6">
                       <div className="mb-6 flex items-center justify-between">
                         <div>
-                          <h2 className="text-2xl font-extrabold text-slate-900">{galleryConfig.title || 'Campus Facilities & Life'}</h2>
-                          <p className="mt-1 text-sm text-slate-500">{galleryConfig.subtitle || 'Explore learning labs, sports arenas, and vibrant student activities.'}</p>
+                          <h2 className={`text-2xl font-extrabold ${styleCfg.isDark ? 'text-white' : 'text-slate-900'}`}>
+                            {galleryConfig.title || 'Campus Facilities & Life'}
+                          </h2>
+                          <p className={`mt-1 text-sm ${styleCfg.isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+                            {galleryConfig.subtitle || 'Explore learning labs, sports arenas, and vibrant student activities.'}
+                          </p>
                         </div>
                         <div className="flex items-center gap-1 text-xs font-bold text-blue-600">
                           <Image size={16} /> {media.length} Photos
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                        {media.slice(0, 12).map((item) => (
-                          <div
-                            key={item._id}
-                            onClick={() => setLightboxImage(item)}
-                            className="group relative aspect-square cursor-pointer overflow-hidden rounded-xl border border-slate-100 bg-slate-100 shadow-sm"
-                          >
-                            <img
-                              src={item.publicUrl}
-                              alt={item.altText || item.name}
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
-                            />
-                            <div className="absolute inset-0 bg-slate-900/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center text-white">
-                              <span className="text-xs font-bold">View</span>
+                      {media.length > 0 ? (
+                        <div className={
+                          galleryLayout === 'spotlight'
+                            ? 'grid grid-cols-1 gap-4 md:grid-cols-4'
+                            : 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
+                        }>
+                          {media.slice(0, galleryLayout === 'spotlight' ? 5 : 12).map((item, idx) => (
+                            <div
+                              key={item._id}
+                              onClick={() => setLightboxImage(item)}
+                              className={`group relative cursor-pointer overflow-hidden rounded-xl border border-slate-100 bg-slate-100 shadow-sm ${
+                                galleryLayout === 'spotlight' && idx === 0
+                                  ? 'md:col-span-2 md:row-span-2 aspect-[4/3] md:aspect-auto'
+                                  : 'aspect-square'
+                              }`}
+                            >
+                              <img
+                                src={item.publicUrl}
+                                alt={item.altText || item.name}
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
+                              />
+                              <div className="absolute inset-0 bg-slate-900/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center text-white">
+                                <span className="text-xs font-bold">View</span>
+                              </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  ) : null}
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-8 text-center">
+                          <Image className="mx-auto text-slate-400" size={26} />
+                          <p className="mt-2 text-sm font-bold text-slate-700">No campus photos uploaded yet</p>
+                          <p className="mt-1 text-xs text-slate-500">Upload photos in the Media tab to populate your gallery.</p>
+                        </div>
+                      )}
+                    </div>
+                  </section>
                 </div>
               );
             }
 
             // 9. NEWS & ARTICLES
             if (sec.type === 'news' || sec.id === 'news') {
+              if (!embedded && publishedPosts.length === 0) return null;
+              const newsLayout = settings.sectionStyles?.news?.layout || 'grid';
+              const styleCfg = getSectionContainerClasses(settings.sectionStyles?.news, '');
               return (
                 <div key={sec.id} {...sectionWrapperProps('news', 'News & Articles')}>
                   {renderSectionBadge('news', 'News & Articles')}
-                  <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-                    <div className="mb-8 flex items-center justify-between">
-                      <div>
-                        <h2 className="text-2xl font-extrabold text-slate-900">Latest News & Articles</h2>
-                        <p className="mt-1 text-sm text-slate-500">Stay informed with updates from our school community.</p>
+                  <section className={`${styleCfg.bgClass} ${styleCfg.padClass || 'py-12'}`}>
+                    <div className="mx-auto max-w-7xl px-4 sm:px-6">
+                      <div className="mb-8 flex items-center justify-between">
+                        <div>
+                          <h2 className={`text-2xl font-extrabold ${styleCfg.isDark ? 'text-white' : 'text-slate-900'}`}>
+                            Latest News & Articles
+                          </h2>
+                          <p className={`mt-1 text-sm ${styleCfg.isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+                            Stay informed with updates from our school community.
+                          </p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                      {publishedPosts.map((post) => (
-                        <article
-                          key={post.id || post._id}
-                          onClick={() => setSelectedPost(post)}
-                          className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md"
-                        >
-                          <div>
-                            {post.featuredImageUrl ? (
-                              <img src={post.featuredImageUrl} alt={post.title} className="mb-4 aspect-video w-full rounded-xl object-cover" />
-                            ) : null}
-                            <span className="inline-block rounded-md bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">
-                              {post.category || 'News'}
-                            </span>
-                            <h3 className="mt-3 text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                              {post.title}
-                            </h3>
-                            {post.excerpt ? (
-                              <p className="mt-2 line-clamp-3 text-xs text-slate-600">{post.excerpt}</p>
-                            ) : null}
-                          </div>
-                          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">
-                            <span className="flex items-center gap-1.5"><Calendar size={13} /> {new Date(post.createdAt || Date.now()).toLocaleDateString()}</span>
-                            <span className="font-semibold text-blue-600 group-hover:underline">Read Article →</span>
-                          </div>
-                        </article>
-                      ))}
+                      {publishedPosts.length > 0 ? (
+                        <div className={
+                          newsLayout === 'list'
+                            ? 'space-y-4'
+                            : 'grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3'
+                        }>
+                          {publishedPosts.map((post) => (
+                            <article
+                              key={post.id || post._id}
+                              onClick={() => setSelectedPost(post)}
+                              className={`group flex cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                                newsLayout === 'list' ? 'flex-col sm:flex-row sm:items-center gap-5' : 'flex-col justify-between'
+                              }`}
+                            >
+                              {post.featuredImageUrl && newsLayout === 'list' ? (
+                                <img src={post.featuredImageUrl} alt={post.title} className="h-28 w-full sm:w-44 shrink-0 rounded-xl object-cover" />
+                              ) : null}
+                              <div className="flex-1">
+                                {post.featuredImageUrl && newsLayout !== 'list' ? (
+                                  <img src={post.featuredImageUrl} alt={post.title} className="mb-4 aspect-video w-full rounded-xl object-cover" />
+                                ) : null}
+                                <span className="inline-block rounded-md bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">
+                                  {post.category || 'News'}
+                                </span>
+                                <h3 className="mt-3 text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                                  {post.title}
+                                </h3>
+                                {post.excerpt ? (
+                                  <p className="mt-2 line-clamp-3 text-xs text-slate-600">{post.excerpt}</p>
+                                ) : null}
+                              </div>
+                              <div className={`flex items-center justify-between text-xs text-slate-400 ${
+                                newsLayout === 'list' ? 'sm:flex-col sm:items-end gap-2 shrink-0' : 'mt-4 border-t border-slate-100 pt-3'
+                              }`}>
+                                <span className="flex items-center gap-1.5"><Calendar size={13} /> {new Date(post.createdAt || Date.now()).toLocaleDateString()}</span>
+                                <span className="font-semibold text-blue-600 group-hover:underline">Read Article →</span>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-8 text-center">
+                          <FileText className="mx-auto text-slate-400" size={26} />
+                          <p className="mt-2 text-sm font-bold text-slate-700">No published articles yet</p>
+                          <p className="mt-1 text-xs text-slate-500">Write and publish school stories in the Articles tab.</p>
+                        </div>
+                      )}
                     </div>
                   </section>
                 </div>
@@ -1334,6 +1389,110 @@ export default function PublicWebsite({
               );
             }
 
+            // CUSTOM REPEATABLE CONTENT BLOCKS
+            if (sec.type === 'custom') {
+              const block = settings.customBlocks?.[sec.id] || {};
+              const styleCfg = getSectionContainerClasses(settings.sectionStyles?.[sec.id], 'bg-white');
+              const embedUrl = block.kind === 'video_embed' ? toEmbedVideoUrl(block.videoUrl) : null;
+
+              return (
+                <div key={sec.id} {...sectionWrapperProps(sec.id, sec.title || block.title || 'Custom Block')}>
+                  {renderSectionBadge(sec.id, sec.title || block.title || 'Custom Block')}
+                  <section className={`${styleCfg.bgClass} ${styleCfg.padClass || 'py-12'}`}>
+                    <div className="mx-auto max-w-7xl px-4 sm:px-6">
+                      {block.kind === 'split_feature' ? (
+                        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+                          <div className={`space-y-4 lg:col-span-6 ${block.imagePosition === 'left' ? 'lg:order-2' : ''}`}>
+                            {block.eyebrow ? (
+                              <span className="text-xs font-bold uppercase tracking-wider text-blue-600">{block.eyebrow}</span>
+                            ) : null}
+                            <h2 className={`text-2xl font-extrabold sm:text-3xl ${styleCfg.isDark ? 'text-white' : 'text-slate-900'}`}>
+                              {block.title || 'Featured Campus Spotlight'}
+                            </h2>
+                            <p className={`text-sm leading-relaxed ${styleCfg.isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                              {block.body || ''}
+                            </p>
+                            {Array.isArray(block.bullets) && block.bullets.length > 0 ? (
+                              <ul className="space-y-2 pt-1">
+                                {block.bullets.filter(Boolean).map((b, i) => (
+                                  <li key={i} className={`flex items-center gap-2 text-xs font-semibold ${styleCfg.isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                    <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
+                                    <span>{b}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </div>
+                          <div className={`lg:col-span-6 ${block.imagePosition === 'left' ? 'lg:order-1' : ''}`}>
+                            {block.imageUrl ? (
+                              <img src={block.imageUrl} alt={block.title || 'Feature'} className="aspect-[4/3] w-full rounded-2xl object-cover shadow-lg" />
+                            ) : (
+                              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">
+                                <Image size={32} />
+                                <span className="mt-2 text-xs font-semibold">Choose a feature image in Inspector</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ) : block.kind === 'video_embed' ? (
+                        <div className="mx-auto max-w-4xl text-center space-y-5">
+                          {block.eyebrow ? (
+                            <span className="text-xs font-bold uppercase tracking-wider text-blue-600">{block.eyebrow}</span>
+                          ) : null}
+                          <h2 className={`text-2xl font-extrabold sm:text-3xl ${styleCfg.isDark ? 'text-white' : 'text-slate-900'}`}>
+                            {block.title || 'Campus Video Tour'}
+                          </h2>
+                          {block.body ? (
+                            <p className={`text-sm ${styleCfg.isDark ? 'text-slate-300' : 'text-slate-600'}`}>{block.body}</p>
+                          ) : null}
+                          {embedUrl ? (
+                            <div className="aspect-video overflow-hidden rounded-2xl border border-slate-200 shadow-lg bg-black">
+                              <iframe
+                                src={embedUrl}
+                                title={block.title || 'Campus Video'}
+                                className="h-full w-full"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">
+                              <Sparkles size={28} />
+                              <span className="mt-2 text-xs font-semibold">Paste a YouTube or Vimeo link in Inspector</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="mx-auto max-w-3xl text-center space-y-4">
+                          {block.eyebrow ? (
+                            <span className="text-xs font-bold uppercase tracking-wider text-blue-600">{block.eyebrow}</span>
+                          ) : null}
+                          <h2 className={`text-2xl font-extrabold sm:text-3xl ${styleCfg.isDark ? 'text-white' : 'text-slate-900'}`}>
+                            {block.title || sec.title}
+                          </h2>
+                          <p className={`text-sm leading-relaxed ${styleCfg.isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                            {block.body || ''}
+                          </p>
+                          {block.ctaLabel ? (
+                            <div className="pt-2">
+                              <button
+                                type="button"
+                                onClick={() => handlePageSelect({ slug: block.ctaSlug || '/about', title: block.ctaLabel })}
+                                style={{ backgroundColor: buttonColor }}
+                                className={`${buttonRadius} px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-95`}
+                              >
+                                {block.ctaLabel}
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                </div>
+              );
+            }
+
             return null;
           })}
         </main>
@@ -1451,7 +1610,7 @@ export default function PublicWebsite({
               ) : activePage?.contentHtml ? (
                 <div
                   className="mt-6 prose prose-slate max-w-none text-slate-700 leading-relaxed pt-4 border-t border-slate-100"
-                  dangerouslySetInnerHTML={{ __html: activePage.contentHtml }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(activePage.contentHtml) }}
                 />
               ) : (
                 <div className="mt-6 space-y-4 text-slate-600 leading-relaxed">
@@ -1585,7 +1744,7 @@ export default function PublicWebsite({
             ) : null}
             <div className="mt-6 border-t border-slate-100 pt-6 prose prose-slate max-w-none text-sm text-slate-700 leading-relaxed">
               {selectedPost.contentHtml ? (
-                <div dangerouslySetInnerHTML={{ __html: selectedPost.contentHtml }} />
+                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedPost.contentHtml) }} />
               ) : (
                 <p>{selectedPost.excerpt || 'Full article content available.'}</p>
               )}

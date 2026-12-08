@@ -127,6 +127,14 @@ export const websiteService = {
     const res = await api.post('/website/media', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
     return res.data;
   },
+  updateMedia: async (id, data) => {
+    const res = await api.put(`/website/media/${id}`, data);
+    return res.data;
+  },
+  deleteMedia: async (id) => {
+    const res = await api.delete(`/website/media/${id}`);
+    return res.data;
+  },
   getPublic: async (schoolHint) => {
     const params = {};
     if (schoolHint) {

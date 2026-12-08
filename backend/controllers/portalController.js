@@ -1,6 +1,7 @@
 const dns = require('dns').promises;
 const prisma = require('../db/prisma');
 const { createAuditLog } = require('../utils/auditLog');
+const { ensureSubjectIds } = require('../utils/tenantValidation');
 const {
   buildSessionTermsInput,
   normalizeOptionalDate,
@@ -105,25 +106,47 @@ const calculateOutstandingBalances = async (schoolId, feeRows = []) => {
     feeGroups.set(key, current);
   }
 
+  const classIds = Array.from(new Set(Array.from(feeGroups.values()).map((f) => f.classId).filter(Boolean)));
+  if (!classIds.length) return 0;
+
+  const [students, paymentSums] = await Promise.all([
+    prisma.student.findMany({
+      where: { schoolId, classId: { in: classIds }, status: 'active', isActive: true },
+      select: { id: true, classId: true },
+    }),
+    prisma.payment.groupBy({
+      by: ['studentId', 'sessionId', 'term'],
+      where: {
+        schoolId,
+        status: 'success',
+        student: { classId: { in: classIds }, status: 'active', isActive: true },
+      },
+      _sum: { amount: true },
+    }),
+  ]);
+
+  const studentsByClass = new Map();
+  for (const student of students) {
+    const list = studentsByClass.get(student.classId) || [];
+    list.push(student.id);
+    studentsByClass.set(student.classId, list);
+  }
+
+  const paidByStudentSessionTerm = new Map();
+  const paidByStudentTotal = new Map();
+  for (const row of paymentSums) {
+    const amt = Number(row._sum?.amount || 0);
+    paidByStudentSessionTerm.set(`${row.studentId}:${row.sessionId}:${row.term}`, amt);
+    paidByStudentTotal.set(row.studentId, (paidByStudentTotal.get(row.studentId) || 0) + amt);
+  }
+
   let totalOutstanding = 0;
-
   for (const fee of feeGroups.values()) {
-    const students = await prisma.student.findMany({
-      where: { schoolId, classId: fee.classId, status: 'active', isActive: true },
-      select: { id: true },
-    });
-
-    for (const student of students) {
-      const payments = await prisma.payment.findMany({
-        where: {
-          schoolId,
-          studentId: student.id,
-          ...(fee.sessionId ? { sessionId: fee.sessionId } : {}),
-          ...(fee.term ? { term: fee.term } : {}),
-        },
-        select: { amount: true },
-      });
-      const paid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    const classStudentIds = studentsByClass.get(fee.classId) || [];
+    for (const studentId of classStudentIds) {
+      const paid = fee.sessionId && fee.term
+        ? (paidByStudentSessionTerm.get(`${studentId}:${fee.sessionId}:${fee.term}`) || 0)
+        : (paidByStudentTotal.get(studentId) || 0);
       totalOutstanding += Math.max(fee.amount - paid, 0);
     }
   }
@@ -197,7 +220,7 @@ exports.getPortalData = async (req, res, next) => {
 exports.getSettings = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
-    let [school, sessions, classes, subjects, departments] = await Promise.all([
+    const [school, sessions, classes, subjects, departments] = await Promise.all([
       prisma.school.findUnique({
         where: { id: schoolId },
         include: {
@@ -230,40 +253,6 @@ exports.getSettings = async (req, res, next) => {
         orderBy: { name: 'asc' },
       }),
     ]);
-
-    const dateActive = findDateActiveSessionTerm(sessions);
-    if (
-      dateActive &&
-      (school?.currentSessionId !== dateActive.sessionId || school?.currentTerm !== dateActive.termName)
-    ) {
-      await prisma.$transaction([
-        prisma.session.updateMany({ where: { schoolId }, data: { isActive: false } }),
-        prisma.session.update({ where: { id: dateActive.sessionId }, data: { isActive: true } }),
-        prisma.school.update({
-          where: { id: schoolId },
-          data: {
-            currentSessionId: dateActive.sessionId,
-            currentTerm: dateActive.termName,
-          },
-        }),
-      ]);
-
-      [school, sessions] = await Promise.all([
-        prisma.school.findUnique({
-          where: { id: schoolId },
-          include: {
-            currentSession: {
-              include: { terms: true },
-            },
-          },
-        }),
-        prisma.session.findMany({
-          where: { schoolId },
-          include: { terms: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-      ]);
-    }
 
     res.status(200).json({
       success: true,
@@ -568,6 +557,7 @@ exports.getStudentDashboardStats = async (req, res, next) => {
         where: {
           schoolId,
           studentId,
+          status: 'success',
           ...(currentSessionId ? { sessionId: currentSessionId } : {}),
         },
         include: {
@@ -634,8 +624,7 @@ exports.getStudentDashboardStats = async (req, res, next) => {
       .reduce((sum, payment) => sum + formatCurrency(payment.amount), 0);
     const outstandingFees = Math.max(expectedFees - paidAmount, 0);
 
-    const latestResult = resultRows[0] || null;
-    const latestApprovedResult = resultRows.find((result) => result.isApproved) || latestResult;
+    const latestApprovedResult = resultRows.find((result) => result.isApproved) || null;
 
     res.status(200).json({
       success: true,
@@ -1017,14 +1006,23 @@ exports.updateSchoolProfile = async (req, res, next) => {
 exports.createClass = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
-    const cls = await prisma.class.create({
-      data: {
-        schoolId,
-        name: req.body.name,
-        level: toClassLevelEnum(req.body.level),
-      },
-      include: { classTeacher: true },
+    const existing = await prisma.class.findUnique({
+      where: { schoolId_name: { schoolId, name: req.body.name } },
     });
+    const cls = existing && !existing.isActive
+      ? await prisma.class.update({
+          where: { id: existing.id },
+          data: { isActive: true, level: toClassLevelEnum(req.body.level) },
+          include: { classTeacher: true },
+        })
+      : await prisma.class.create({
+          data: {
+            schoolId,
+            name: req.body.name,
+            level: toClassLevelEnum(req.body.level),
+          },
+          include: { classTeacher: true },
+        });
     res.status(201).json({ success: true, data: serializeClass(cls) });
   } catch (err) { next(err); }
 };
@@ -1035,13 +1033,21 @@ exports.createClass = async (req, res, next) => {
 exports.createSubject = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
-    const subject = await prisma.subject.create({
-      data: {
-        schoolId,
-        name: req.body.name,
-        code: req.body.code || null,
-      },
+    const existing = await prisma.subject.findUnique({
+      where: { schoolId_name: { schoolId, name: req.body.name } },
     });
+    const subject = existing && !existing.isActive
+      ? await prisma.subject.update({
+          where: { id: existing.id },
+          data: { isActive: true, code: req.body.code || existing.code || null },
+        })
+      : await prisma.subject.create({
+          data: {
+            schoolId,
+            name: req.body.name,
+            code: req.body.code || null,
+          },
+        });
     res.status(201).json({ success: true, data: serializeSubject(subject) });
   } catch (err) { next(err); }
 };
@@ -1052,14 +1058,26 @@ exports.createSubject = async (req, res, next) => {
 exports.createDepartment = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
-    const department = await prisma.department.create({
-      data: {
-        schoolId,
-        name: req.body.name,
-        category: req.body.category || 'support',
-        description: req.body.description || '',
-      },
+    const existing = await prisma.department.findUnique({
+      where: { schoolId_name: { schoolId, name: req.body.name } },
     });
+    const department = existing && !existing.isActive
+      ? await prisma.department.update({
+          where: { id: existing.id },
+          data: {
+            isActive: true,
+            category: req.body.category || existing.category || 'support',
+            description: req.body.description ?? existing.description ?? '',
+          },
+        })
+      : await prisma.department.create({
+          data: {
+            schoolId,
+            name: req.body.name,
+            category: req.body.category || 'support',
+            description: req.body.description || '',
+          },
+        });
     res.status(201).json({ success: true, data: serializeDepartment(department), message: 'Department created' });
   } catch (err) { next(err); }
 };
@@ -1393,16 +1411,26 @@ exports.allocateSubjectsToClass = async (req, res, next) => {
       return res.status(404).json({ success: false, error: 'Class not found' });
     }
 
+    const uniqueSubjectIds = Array.from(new Set(subjectIds.filter(Boolean)));
+    if (uniqueSubjectIds.length > 0) {
+      await ensureSubjectIds(uniqueSubjectIds, schoolId);
+    }
+
     await prisma.$transaction([
       prisma.classSubject.deleteMany({
         where: { classId },
       }),
-      prisma.classSubject.createMany({
-        data: subjectIds.map((subjectId) => ({
-          classId,
-          subjectId,
-        })),
-      }),
+      ...(uniqueSubjectIds.length > 0
+        ? [
+            prisma.classSubject.createMany({
+              data: uniqueSubjectIds.map((subjectId) => ({
+                classId,
+                subjectId,
+              })),
+              skipDuplicates: true,
+            }),
+          ]
+        : []),
     ]);
 
     const updatedClass = await prisma.class.findUnique({

@@ -349,7 +349,14 @@ exports.getStudentResults = async (req, res, next) => {
     const { session, term } = req.query;
 
     if (req.user.role === 'teacher') {
-      const canAccessClass = await teacherCanAccessClass(req.user.id, schoolId, req.params.classId);
+      const student = await prisma.student.findFirst({
+        where: { id: req.params.studentId, schoolId },
+        select: { classId: true },
+      });
+      if (!student) {
+        return res.status(404).json({ success: false, error: 'Student not found' });
+      }
+      const canAccessClass = await teacherCanAccessClass(req.user.id, schoolId, student.classId);
       if (!canAccessClass) {
         return res.status(403).json({ success: false, error: 'You can only view results for your assigned classes' });
       }
@@ -359,6 +366,7 @@ exports.getStudentResults = async (req, res, next) => {
       where: {
         schoolId,
         studentId: req.params.studentId,
+        ...(req.user.role === 'student' ? { isApproved: true } : {}),
         ...(session ? { sessionId: session } : {}),
         ...(term ? { term: toTermEnum(term) } : {}),
       },
@@ -422,6 +430,9 @@ exports.generateReportCardPDF = async (req, res, next) => {
     });
 
     if (!result) return res.status(404).json({ success: false, error: 'Result not found' });
+    if (req.user.role === 'student' && !result.isApproved) {
+      return res.status(403).json({ success: false, error: 'This result has not been approved yet' });
+    }
 
     const serializedResult = serializeResult(result);
     const school = serializeSchool(result.school);

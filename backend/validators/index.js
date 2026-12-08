@@ -338,6 +338,7 @@ const announcementValidators = {
 
 const websiteValidators = {
   updateSettings: [
+    body('mode').optional({ values: 'falsy' }).isIn(['draft', 'publish', 'discard']).withMessage('Save mode is invalid'),
     body('templateId').optional({ values: 'falsy' }).isIn(allowedWebsiteTemplates).withMessage('Website template is invalid'),
     body('isPublished').optional().isBoolean().withMessage('isPublished must be true or false'),
     body('headline').optional({ values: 'falsy' }).trim().isLength({ max: 180 }).withMessage('Headline must be 180 characters or fewer'),
@@ -372,6 +373,13 @@ const websiteValidators = {
   mediaMeta: [
     body('purpose').optional({ values: 'falsy' }).isIn(allowedWebsitePurposes).withMessage('Media purpose is invalid'),
     body('altText').optional({ values: 'falsy' }).trim().isLength({ max: 180 }).withMessage('Alt text must be 180 characters or fewer'),
+  ],
+  submitInquiry: [
+    body('name').trim().notEmpty().withMessage('Name is required').isLength({ max: 120 }).withMessage('Name is too long'),
+    body('email').trim().isEmail().withMessage('Please provide a valid email address').normalizeEmail(),
+    optionalPhone('phone', 'Phone number'),
+    body('subject').optional({ values: 'falsy' }).trim().isLength({ max: 180 }).withMessage('Subject is too long'),
+    body('message').trim().notEmpty().withMessage('Message is required').isLength({ max: 3000 }).withMessage('Message must be 3000 characters or fewer'),
   ],
   idParam: [idParam('id', 'Website item ID')],
 };

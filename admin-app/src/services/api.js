@@ -73,9 +73,15 @@ api.interceptors.response.use(
     activeRequests = Math.max(0, activeRequests - 1);
     emitNetworkBusy();
     if (error.response?.status === 401) {
-      localStorage.removeItem('schoolos_token');
-      localStorage.removeItem('schoolos_user');
-      window.location.href = '/login';
+      const requestUrl = String(error.config?.url || '');
+      const isAuthLogin = requestUrl.includes('/auth/login');
+      if (!isAuthLogin) {
+        localStorage.removeItem('schoolos_token');
+        localStorage.removeItem('schoolos_user');
+        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+      }
     }
     return Promise.reject(error);
   }

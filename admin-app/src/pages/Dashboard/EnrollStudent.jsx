@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Copy, User, Users as UsersIcon } from 'lucide-react';
 import Input from '../../components/common/Input';
 import { Select } from '../../components/common/Input';
@@ -24,10 +24,24 @@ const initialForm = {
 
 export default function EnrollStudent() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const leadPrefill = location.state || null;
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [classes, setClasses] = useState([]);
-  const [formData, setFormData] = useState(initialForm);
+  const [formData, setFormData] = useState(() => {
+    if (!leadPrefill) return initialForm;
+    const rawStudentName = String(leadPrefill.studentName || '').trim();
+    const nameParts = rawStudentName ? rawStudentName.split(/\s+/) : [];
+    return {
+      ...initialForm,
+      firstName: leadPrefill.firstName || nameParts[0] || '',
+      lastName: leadPrefill.lastName || nameParts.slice(1).join(' ') || '',
+      parentName: leadPrefill.parentName || '',
+      parentPhone: leadPrefill.phone || leadPrefill.parentPhone || '',
+      parentEmail: leadPrefill.email || leadPrefill.parentEmail || '',
+    };
+  });
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [createdStudent, setCreatedStudent] = useState(null);
@@ -38,9 +52,13 @@ export default function EnrollStudent() {
         const res = await settingsService.getSettings();
         const classOptions = res.data?.classes || [];
         setClasses(classOptions);
+        const requestedClass = String(leadPrefill?.classApplied || '').trim().toLowerCase();
+        const matchedClass = requestedClass
+          ? classOptions.find((c) => c.name?.toLowerCase().includes(requestedClass))
+          : null;
         setFormData((current) => ({
           ...current,
-          class: current.class || classOptions[0]?._id || '',
+          class: matchedClass?._id || current.class || classOptions[0]?._id || '',
         }));
       } catch (err) {
         toast({

@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const prisma = require('../db/prisma');
 
 /**
@@ -30,9 +31,6 @@ const generateStudentId = async (schoolId, client = prisma) => {
 
   const prefix = `${schoolPrefix}${yearSuffix}`;
 
-  // Pull all studentIds with this prefix and derive the max numeric suffix.
-  // (More robust than orderBy createdAt: createdAt order can drift from
-  // sequence order after bulk imports, deletions, or out-of-order inserts.)
   const existingStudents = await client.student.findMany({
     where: {
       schoolId,
@@ -55,20 +53,33 @@ const generateStudentId = async (schoolId, client = prisma) => {
   return `${prefix}${String(maxNum + 1).padStart(4, '0')}`;
 };
 
-const generateReceiptNumber = async (schoolId) => {
-  const lastPayment = await prisma.payment.findFirst({
-    where: { schoolId },
-    orderBy: { createdAt: 'desc' },
+const generateReceiptNumber = async (schoolId, client = prisma) => {
+  const existingPayments = await client.payment.findMany({
+    where: {
+      schoolId,
+      receiptNumber: { startsWith: 'RCP' },
+    },
     select: { receiptNumber: true },
   });
 
-  let nextNum = 1;
-  if (lastPayment?.receiptNumber) {
-    const numPart = parseInt(lastPayment.receiptNumber.replace('RCP', ''), 10);
-    nextNum = Number.isFinite(numPart) ? numPart + 1 : 1;
+  let maxNum = 0;
+  for (const payment of existingPayments) {
+    const numPart = parseInt(String(payment.receiptNumber || '').replace('RCP', ''), 10);
+    if (Number.isFinite(numPart) && numPart > maxNum) {
+      maxNum = numPart;
+    }
   }
 
-  return `RCP${String(nextNum).padStart(6, '0')}`;
+  return `RCP${String(maxNum + 1).padStart(6, '0')}`;
 };
 
-module.exports = { generateStudentId, generateReceiptNumber };
+const generateTemporaryPassword = (prefixSeed = 'TMP') => {
+  const cleanPrefix = String(prefixSeed || 'TMP')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 4)
+    .toUpperCase() || 'TMP';
+  const randomToken = crypto.randomBytes(6).toString('base64url');
+  return `${cleanPrefix}!${randomToken}`;
+};
+
+module.exports = { generateStudentId, generateReceiptNumber, generateTemporaryPassword };

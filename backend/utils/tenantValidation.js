@@ -17,7 +17,9 @@ const ensureBelongsToSchool = async (modelName, ids, schoolId, label) => {
   });
 
   if (count !== normalizedIds.length) {
-    throw new Error(`${label} must belong to the active school`);
+    const err = new Error(`${label} must belong to the active school`);
+    err.statusCode = 400;
+    throw err;
   }
 };
 

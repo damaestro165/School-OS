@@ -1,6 +1,7 @@
 const prisma = require('../db/prisma');
-const { buckets, slugify, uploadBuffer } = require('../config/supabaseStorage');
+const { buckets, deleteObject, slugify, uploadBuffer } = require('../config/supabaseStorage');
 const { createAuditLog } = require('../utils/auditLog');
+const { sanitizeHtml } = require('../utils/sanitizeHtml');
 const { serializeSession, serializeAnnouncement } = require('../utils/prismaAdapters');
 
 const allowedTemplates = new Set(['classic', 'modern', 'community']);
@@ -68,37 +69,77 @@ const postInclude = {
   },
 };
 
-const serializeSettings = (settings, homePage = null) => {
+const HOME_CUSTOM_FIELDS = [
+  'sections',
+  'principal',
+  'faqs',
+  'testimonials',
+  'stats',
+  'academics',
+  'admissions',
+  'gallery',
+  'themeConfig',
+  'primaryColor',
+  'heroImageUrl',
+  'sectionStyles',
+  'customBlocks',
+];
+
+const SETTINGS_FIELDS = [
+  'headline',
+  'intro',
+  'primaryAction',
+  'announcement',
+  'facebook',
+  'instagram',
+  'x',
+  'metaTitle',
+  'metaDescription',
+];
+
+const serializeSettings = (settings, homePage = null, { includeDraft = false } = {}) => {
   const homeBlocks =
     homePage && typeof homePage.blocks === 'object' && homePage.blocks !== null && !Array.isArray(homePage.blocks)
       ? homePage.blocks
       : {};
 
+  const draftBlocks =
+    includeDraft && homeBlocks.draft && typeof homeBlocks.draft === 'object' && !Array.isArray(homeBlocks.draft)
+      ? homeBlocks.draft
+      : null;
+
+  const activeBlocks = draftBlocks ? { ...homeBlocks, ...draftBlocks } : homeBlocks;
+
   return {
     _id: settings.id,
     schoolId: settings.schoolId,
-    templateId: settings.templateId,
+    templateId: draftBlocks?.templateId || settings.templateId,
     isPublished: settings.isPublished,
-    headline: settings.headline,
-    intro: settings.intro,
-    primaryAction: settings.primaryAction,
-    announcement: settings.announcement,
-    facebook: settings.facebook,
-    instagram: settings.instagram,
-    x: settings.x,
-    metaTitle: settings.metaTitle,
-    metaDescription: settings.metaDescription,
+    hasUnpublishedChanges: Boolean(homeBlocks.draft),
+    draftUpdatedAt: homeBlocks.draftUpdatedAt || null,
+    headline: draftBlocks?.headline !== undefined ? draftBlocks.headline : settings.headline,
+    intro: draftBlocks?.intro !== undefined ? draftBlocks.intro : settings.intro,
+    primaryAction: draftBlocks?.primaryAction !== undefined ? draftBlocks.primaryAction : settings.primaryAction,
+    announcement: draftBlocks?.announcement !== undefined ? draftBlocks.announcement : settings.announcement,
+    facebook: draftBlocks?.facebook !== undefined ? draftBlocks.facebook : settings.facebook,
+    instagram: draftBlocks?.instagram !== undefined ? draftBlocks.instagram : settings.instagram,
+    x: draftBlocks?.x !== undefined ? draftBlocks.x : settings.x,
+    metaTitle: draftBlocks?.metaTitle !== undefined ? draftBlocks.metaTitle : settings.metaTitle,
+    metaDescription: draftBlocks?.metaDescription !== undefined ? draftBlocks.metaDescription : settings.metaDescription,
     // Rich blocks and customizable properties persisted in homePage blocks
-    sections: homeBlocks.sections || undefined,
-    principal: homeBlocks.principal || undefined,
-    faqs: homeBlocks.faqs || undefined,
-    testimonials: homeBlocks.testimonials || undefined,
-    stats: homeBlocks.stats || undefined,
-    academics: homeBlocks.academics || undefined,
-    admissions: homeBlocks.admissions || undefined,
-    gallery: homeBlocks.gallery || undefined,
-    themeConfig: homeBlocks.themeConfig || undefined,
-    primaryColor: homeBlocks.primaryColor || (settings.school ? settings.school.primaryColor : undefined),
+    sections: activeBlocks.sections || undefined,
+    principal: activeBlocks.principal || undefined,
+    faqs: activeBlocks.faqs || undefined,
+    testimonials: activeBlocks.testimonials || undefined,
+    stats: activeBlocks.stats || undefined,
+    academics: activeBlocks.academics || undefined,
+    admissions: activeBlocks.admissions || undefined,
+    gallery: activeBlocks.gallery || undefined,
+    themeConfig: activeBlocks.themeConfig || undefined,
+    heroImageUrl: activeBlocks.heroImageUrl || undefined,
+    sectionStyles: activeBlocks.sectionStyles || undefined,
+    customBlocks: activeBlocks.customBlocks || undefined,
+    primaryColor: activeBlocks.primaryColor || (settings.school ? settings.school.primaryColor : undefined),
     school: settings.school
       ? {
           _id: settings.school.id,
@@ -259,7 +300,7 @@ exports.getWebsite = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: {
-        settings: serializeSettings(settings, homePage),
+        settings: serializeSettings(settings, homePage, { includeDraft: true }),
         pages: pages.map(serializePage),
         posts: posts.map(serializePost),
         media: media.map(serializeMedia),
@@ -275,42 +316,61 @@ exports.getWebsite = async (req, res, next) => {
 exports.updateSettings = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
+    const mode = req.body.mode === 'draft' ? 'draft' : req.body.mode === 'discard' ? 'discard' : 'publish';
     const payload = {};
-    const fields = ['headline', 'intro', 'primaryAction', 'announcement', 'facebook', 'instagram', 'x', 'metaTitle', 'metaDescription'];
-    fields.forEach((field) => {
+    SETTINGS_FIELDS.forEach((field) => {
       if (Object.prototype.hasOwnProperty.call(req.body, field)) payload[field] = req.body[field] || '';
     });
     if (Object.prototype.hasOwnProperty.call(req.body, 'isPublished')) payload.isPublished = Boolean(req.body.isPublished);
     if (req.body.templateId && allowedTemplates.has(req.body.templateId)) payload.templateId = req.body.templateId;
 
     const school = await prisma.school.findUnique({ where: { id: schoolId } });
-    const settings = await prisma.websiteSettings.upsert({
-      where: { schoolId },
-      create: { ...defaultSettingsFor(school || { id: schoolId, name: '' }), ...payload },
-      update: payload,
-      include: settingsInclude,
-    });
-
-    // Rich blocks and customizable properties stored in home page (slug: '/')
-    const homeCustomFields = ['sections', 'principal', 'faqs', 'testimonials', 'stats', 'academics', 'admissions', 'gallery', 'themeConfig', 'primaryColor'];
-    const hasCustomFields = homeCustomFields.some((f) => Object.prototype.hasOwnProperty.call(req.body, f));
-
     let homePage = await prisma.websitePage.findUnique({
       where: { schoolId_slug: { schoolId, slug: '/' } },
     });
 
-    if (hasCustomFields) {
-      const existingBlocks =
-        homePage && typeof homePage.blocks === 'object' && homePage.blocks !== null && !Array.isArray(homePage.blocks)
-          ? homePage.blocks
-          : {};
+    const existingBlocks =
+      homePage && typeof homePage.blocks === 'object' && homePage.blocks !== null && !Array.isArray(homePage.blocks)
+        ? homePage.blocks
+        : {};
 
+    if (mode === 'discard') {
       const nextBlocks = { ...existingBlocks };
-      homeCustomFields.forEach((field) => {
+      delete nextBlocks.draft;
+      delete nextBlocks.draftUpdatedAt;
+
+      if (homePage) {
+        homePage = await prisma.websitePage.update({
+          where: { id: homePage.id },
+          data: { blocks: nextBlocks },
+        });
+      }
+
+      const settings = await getOrCreateSettings(schoolId);
+      return res.status(200).json({
+        success: true,
+        data: serializeSettings(settings, homePage, { includeDraft: true }),
+        message: 'Unpublished draft discarded',
+      });
+    }
+
+    if (mode === 'draft') {
+      const prevDraft =
+        existingBlocks.draft && typeof existingBlocks.draft === 'object' && !Array.isArray(existingBlocks.draft)
+          ? existingBlocks.draft
+          : {};
+      const nextDraft = { ...prevDraft, ...payload };
+      HOME_CUSTOM_FIELDS.forEach((field) => {
         if (req.body[field] !== undefined) {
-          nextBlocks[field] = req.body[field];
+          nextDraft[field] = req.body[field];
         }
       });
+
+      const nextBlocks = {
+        ...existingBlocks,
+        draft: nextDraft,
+        draftUpdatedAt: new Date().toISOString(),
+      };
 
       homePage = await prisma.websitePage.upsert({
         where: { schoolId_slug: { schoolId, slug: '/' } },
@@ -323,18 +383,80 @@ exports.updateSettings = async (req, res, next) => {
           publishedAt: new Date(),
           blocks: nextBlocks,
         },
-        update: {
-          blocks: nextBlocks,
-        },
+        update: { blocks: nextBlocks },
+      });
+
+      const settings = await getOrCreateSettings(schoolId);
+      await createAuditLog(req, 'SAVE_WEBSITE_DRAFT', { templateId: nextDraft.templateId || settings.templateId });
+
+      return res.status(200).json({
+        success: true,
+        data: serializeSettings(settings, homePage, { includeDraft: true }),
+        message: 'Draft saved without affecting live website',
       });
     }
+
+    // Publish mode: persist settings and homePage blocks, and clear pending draft
+    const mergedDraft =
+      existingBlocks.draft && typeof existingBlocks.draft === 'object' && !Array.isArray(existingBlocks.draft)
+        ? existingBlocks.draft
+        : {};
+
+    const publishSettingsPayload = { ...payload };
+    SETTINGS_FIELDS.forEach((field) => {
+      if (publishSettingsPayload[field] === undefined && mergedDraft[field] !== undefined) {
+        publishSettingsPayload[field] = mergedDraft[field];
+      }
+    });
+    if (publishSettingsPayload.templateId === undefined && mergedDraft.templateId && allowedTemplates.has(mergedDraft.templateId)) {
+      publishSettingsPayload.templateId = mergedDraft.templateId;
+    }
+
+    const settings = await prisma.websiteSettings.upsert({
+      where: { schoolId },
+      create: { ...defaultSettingsFor(school || { id: schoolId, name: '' }), ...publishSettingsPayload },
+      update: publishSettingsPayload,
+      include: settingsInclude,
+    });
+
+    const nextBlocks = { ...existingBlocks };
+    delete nextBlocks.draft;
+    delete nextBlocks.draftUpdatedAt;
+
+    HOME_CUSTOM_FIELDS.forEach((field) => {
+      if (req.body[field] !== undefined) {
+        nextBlocks[field] = req.body[field];
+      } else if (mergedDraft[field] !== undefined) {
+        nextBlocks[field] = mergedDraft[field];
+      }
+    });
+
+    homePage = await prisma.websitePage.upsert({
+      where: { schoolId_slug: { schoolId, slug: '/' } },
+      create: {
+        schoolId,
+        title: 'Home',
+        slug: '/',
+        summary: 'School homepage',
+        status: 'published',
+        publishedAt: new Date(),
+        blocks: nextBlocks,
+      },
+      update: {
+        blocks: nextBlocks,
+      },
+    });
 
     await createAuditLog(req, 'UPDATE_WEBSITE_SETTINGS', {
       isPublished: settings.isPublished,
       templateId: settings.templateId,
     });
 
-    res.status(200).json({ success: true, data: serializeSettings(settings, homePage), message: 'Website settings updated' });
+    res.status(200).json({
+      success: true,
+      data: serializeSettings(settings, homePage, { includeDraft: true }),
+      message: 'Website published successfully',
+    });
   } catch (err) {
     next(err);
   }
@@ -347,9 +469,10 @@ exports.savePage = async (req, res, next) => {
     let blocks = req.body.blocks;
     if (req.body.contentHtml || req.body.content) {
       const prevBlocks = typeof blocks === 'object' && blocks !== null && !Array.isArray(blocks) ? blocks : {};
+      const cleanHtml = req.body.contentHtml ? sanitizeHtml(req.body.contentHtml) : sanitizeHtml(prevBlocks.html || '');
       blocks = {
         ...prevBlocks,
-        html: req.body.contentHtml || prevBlocks.html || '',
+        html: cleanHtml,
         json: req.body.content || prevBlocks.json || {},
       };
     }
@@ -411,7 +534,7 @@ exports.savePost = async (req, res, next) => {
       category: req.body.category || 'News',
       excerpt: req.body.excerpt || '',
       content: req.body.content || {},
-      contentHtml: req.body.contentHtml || '',
+      contentHtml: sanitizeHtml(req.body.contentHtml || ''),
       featuredImageUrl: req.body.featuredImageUrl || null,
       status,
       publishedAt: status === 'published' ? new Date() : null,
@@ -497,6 +620,99 @@ exports.uploadMedia = async (req, res, next) => {
   }
 };
 
+exports.updateMedia = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { id } = req.params;
+    const data = {};
+    if (req.body.purpose !== undefined) data.purpose = req.body.purpose || 'general';
+    if (req.body.altText !== undefined) data.altText = req.body.altText || '';
+
+    const updated = await prisma.websiteMedia.updateMany({
+      where: { id, schoolId },
+      data,
+    });
+    if (!updated.count) {
+      return res.status(404).json({ success: false, error: 'Media item not found' });
+    }
+
+    const media = await prisma.websiteMedia.findFirst({ where: { id, schoolId } });
+    res.status(200).json({ success: true, data: serializeMedia(media), message: 'Media metadata updated' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.deleteMedia = async (req, res, next) => {
+  try {
+    const schoolId = req.user.schoolId;
+    const { id } = req.params;
+    const media = await prisma.websiteMedia.findFirst({
+      where: { id, schoolId },
+    });
+    if (!media) {
+      return res.status(404).json({ success: false, error: 'Media item not found' });
+    }
+
+    if (media.path) {
+      await deleteObject({ bucket: buckets.websiteMedia, objectPath: media.path }).catch((err) => {
+        console.warn('Supabase media delete skipped:', err.message);
+      });
+    }
+
+    await prisma.websiteMedia.deleteMany({ where: { id, schoolId } });
+    await createAuditLog(req, 'DELETE_WEBSITE_MEDIA', { mediaId: id, name: media.name });
+    res.status(200).json({ success: true, message: 'Media deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.getPublicWebsiteMeta = async (req, res, next) => {
+  try {
+    const schoolId = req.schoolId;
+    const [settings, homePage] = await Promise.all([
+      getOrCreateSettings(schoolId),
+      prisma.websitePage.findUnique({ where: { schoolId_slug: { schoolId, slug: '/' } } }),
+    ]);
+
+    if (!settings.isPublished) {
+      return res.status(404).json({ success: false, error: 'Website not published' });
+    }
+
+    const serialized = serializeSettings(settings, homePage, { includeDraft: false });
+    const title = serialized.metaTitle || serialized.school?.name || 'School Website';
+    const description = serialized.metaDescription || serialized.intro || '';
+    const image = serialized.heroImageUrl || serialized.school?.logo || '';
+    const escapeHtml = (v = '') =>
+      String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.status(200).send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(description)}" />
+  ${image ? `<meta property="og:image" content="${escapeHtml(image)}" />` : ''}
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtml(title)}" />
+  <meta name="twitter:description" content="${escapeHtml(description)}" />
+  ${image ? `<meta name="twitter:image" content="${escapeHtml(image)}" />` : ''}
+</head>
+<body>
+  <h1>${escapeHtml(title)}</h1>
+  <p>${escapeHtml(description)}</p>
+</body>
+</html>`);
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.getPublicWebsite = async (req, res, next) => {
   try {
     const schoolId = req.schoolId;
@@ -544,7 +760,7 @@ exports.getPublicWebsite = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: {
-        settings: serializeSettings(settings, homePage),
+        settings: serializeSettings(settings, homePage, { includeDraft: false }),
         pages: pages.map(serializePage),
         posts: posts.map(serializePost),
         media: media.map(serializeMedia),
@@ -607,6 +823,23 @@ exports.submitInquiry = async (req, res, next) => {
   }
 };
 
+const parseAdmissionDetails = (message = '') => {
+  const details = {};
+  const lines = String(message || '').split('\n');
+  for (const line of lines) {
+    const idx = line.indexOf(':');
+    if (idx === -1) continue;
+    const key = line.slice(0, idx).trim().toLowerCase();
+    const val = line.slice(idx + 1).trim();
+    if (!val) continue;
+    if (key === 'student') details.studentName = val;
+    else if (key === 'class/level applied') details.classApplied = val;
+    else if (key === 'parent/guardian') details.parentName = val;
+    else if (key === 'previous school') details.previousSchool = val;
+  }
+  return Object.keys(details).length > 0 ? details : null;
+};
+
 exports.getInquiries = async (req, res, next) => {
   try {
     const schoolId = req.user.schoolId;
@@ -630,6 +863,7 @@ exports.getInquiries = async (req, res, next) => {
         phone: item.phone || '',
         subject: item.subject || '',
         message: item.message,
+        admissionData: parseAdmissionDetails(item.message),
         status: item.status,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,

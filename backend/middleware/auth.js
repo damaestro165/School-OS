@@ -147,6 +147,7 @@ exports.authorizeResultAccess = (paramName = 'id') => {
         select: {
           id: true,
           studentId: true,
+          isApproved: true,
         },
       });
 
@@ -158,6 +159,13 @@ exports.authorizeResultAccess = (paramName = 'id') => {
         return res.status(403).json({
           success: false,
           error: 'Students can only access their own results',
+        });
+      }
+
+      if (!result.isApproved) {
+        return res.status(403).json({
+          success: false,
+          error: 'This result has not been approved yet',
         });
       }
 

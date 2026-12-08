@@ -10,6 +10,7 @@ export default function Layout() {
   const [networkBusy, setNetworkBusy] = useState(false);
   const mustChangePassword = user?.permissions?.includes('must_change_password');
   const isAccountSecurityRoute = location.pathname === '/dashboard/account-security';
+  const isStudioRoute = location.pathname.startsWith('/dashboard/website');
 
   useEffect(() => {
     if (mustChangePassword && !isAccountSecurityRoute) {
@@ -37,8 +38,8 @@ export default function Layout() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans md:flex">
-      <Header />
+    <div className={isStudioRoute ? 'min-h-screen bg-slate-100 text-slate-900 font-sans' : 'min-h-screen bg-slate-50 text-slate-900 font-sans md:flex'}>
+      {!isStudioRoute ? <Header /> : null}
       {networkBusy ? (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-[120]">
           <div className="h-1 w-full overflow-hidden bg-blue-100">
@@ -50,8 +51,8 @@ export default function Layout() {
           </div>
         </div>
       ) : null}
-      <main className="flex-1 w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 md:ml-72">
-        <div className="mx-auto max-w-7xl">
+      <main className={isStudioRoute ? 'w-full min-h-screen' : 'flex-1 w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 md:ml-72'}>
+        <div className={isStudioRoute ? 'w-full' : 'mx-auto max-w-7xl'}>
         {mustChangePassword ? (
           <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             Your account is using a temporary password. Change it now to continue using the portal normally.

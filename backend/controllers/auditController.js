@@ -5,8 +5,8 @@ exports.getAuditLogs = async (req, res, next) => {
     const schoolId = req.user.schoolId;
     const { action, startDate, endDate, search, page = 1, limit = 50 } = req.query;
 
-    const parsedPage = parseInt(page, 10) || 1;
-    const parsedLimit = parseInt(limit, 10) || 50;
+    const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
     const skip = (parsedPage - 1) * parsedLimit;
 
     const where = {

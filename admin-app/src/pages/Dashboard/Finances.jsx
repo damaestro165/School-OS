@@ -36,7 +36,7 @@ const getFeeItems = (fee) => {
 
 export default function Finances() {
   const role = useAuthStore((state) => state.user?.role);
-  const isAdmin = role === 'admin';
+  const isAdmin = role === 'admin' || role === 'accountant';
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [settingsData, setSettingsData] = useState({ sessions: [], classes: [], school: null });

@@ -38,6 +38,7 @@ export default function Header() {
   const isAdmin = user?.role === 'admin' || !user?.role;
   const isTeacher = user?.role === 'teacher';
   const isStudent = user?.role === 'student';
+  const isAccountant = user?.role === 'accountant';
   const studentRecordPath = user?.studentRecord?._id
     ? `/dashboard/students/${user.studentRecord._id}`
     : '/dashboard';
@@ -70,7 +71,18 @@ export default function Header() {
     { label: 'Announcements', path: '/dashboard/announcements', icon: Megaphone },
   ];
 
-  const navLinks = isAdmin ? adminLinks : isTeacher ? teacherLinks : studentLinks;
+  const accountantLinks = [
+    { label: 'Finances', path: '/dashboard', icon: Wallet },
+    { label: 'Announcements', path: '/dashboard/announcements', icon: Megaphone },
+  ];
+
+  const navLinks = isAdmin
+    ? adminLinks
+    : isTeacher
+      ? teacherLinks
+      : isAccountant
+        ? accountantLinks
+        : studentLinks;
   const notificationStorageKey = user?._id ? `school-os-notifications:${user._id}` : 'school-os-notifications:guest';
 
   const getNotificationState = () => {
@@ -100,7 +112,7 @@ export default function Header() {
   useEffect(() => {
     const loadHeaderData = async () => {
       try {
-        const audience = isTeacher ? 'staff' : isStudent ? 'students' : undefined;
+        const audience = isTeacher || isAccountant ? 'staff' : isStudent ? 'students' : undefined;
         const announcementItems = [];
         const classesList = [];
 
@@ -199,7 +211,7 @@ export default function Header() {
     };
 
     loadHeaderData();
-  }, [isAdmin, isTeacher, isStudent, notificationStorageKey]);
+  }, [isAdmin, isTeacher, isStudent, isAccountant, notificationStorageKey]);
 
   const unreadCount = notifications.filter((item) => !item.read).length;
 
@@ -260,7 +272,13 @@ export default function Header() {
           { label: 'Dashboard', onClick: () => navigate('/dashboard') },
           { label: 'Announcements', onClick: () => navigate('/dashboard/announcements') },
         ]
-      : [
+      : isAccountant
+        ? [
+            { label: 'Account Security', onClick: () => navigate('/dashboard/account-security') },
+            { label: 'Finances', onClick: () => navigate('/dashboard') },
+            { label: 'Announcements', onClick: () => navigate('/dashboard/announcements') },
+          ]
+        : [
           { label: 'Account Security', onClick: () => navigate('/dashboard/account-security') },
           { label: 'Dashboard', onClick: () => navigate('/dashboard') },
           { label: 'My Record', onClick: () => navigate(studentRecordPath) },
@@ -427,7 +445,13 @@ export default function Header() {
                       {user?.firstName ? `${user.firstName} ${user.lastName}` : 'School OS Account'}
                     </p>
                     <p className="text-xs text-slate-500 font-medium mt-0.5">
-                      {user?.role === 'admin' ? 'Administrator' : user?.role === 'teacher' ? 'Teacher' : 'Student / Parent'}
+                      {user?.role === 'admin'
+                        ? 'Administrator'
+                        : user?.role === 'teacher'
+                          ? 'Teacher'
+                          : user?.role === 'accountant'
+                            ? 'Accountant / Bursar'
+                            : 'Student / Parent'}
                     </p>
                   </div>
                   <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 text-sm font-bold overflow-hidden border border-border">

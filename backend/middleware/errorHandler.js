@@ -38,6 +38,10 @@ const errorHandler = (err, req, res, next) => {
     return res.status(400).json({ success: false, error: `${target} already exists` });
   }
 
+  if (err.code === 'P2003') {
+    return res.status(400).json({ success: false, error: 'Referenced record does not exist or cannot be removed while in use' });
+  }
+
   if (err.code === 'P2025') {
     return res.status(404).json({ success: false, error: error.message || 'Resource not found' });
   }
@@ -48,7 +52,6 @@ const errorHandler = (err, req, res, next) => {
     err.code === 'ETIMEDOUT' ||
     err.code === 'ENOTFOUND' ||
     (typeof err.message === 'string' && err.message.includes('tenant/user')) ||
-    (typeof err.message === 'string' && err.message.includes('not found')) ||
     err.code === 'P1001' || // Prisma: can't reach DB server
     err.code === 'P1002';   // Prisma: DB server timed out
 
